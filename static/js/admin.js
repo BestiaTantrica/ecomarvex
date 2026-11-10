@@ -137,71 +137,134 @@ async function loadDashboardStats() {
 }
 
 // PEDIDOS (ORDERS)
+let allAdminOrders = [];
+let currentOrdersFilter = 'all';
+
+function setOrdersFilter(filterType) {
+  currentOrdersFilter = filterType;
+  document.querySelectorAll('.btn-filter-pill').forEach(btn => btn.classList.remove('active'));
+  if (filterType === 'all') document.getElementById('filterBtnAll')?.classList.add('active');
+  if (filterType === 'paid') document.getElementById('filterBtnPaid')?.classList.add('active');
+  if (filterType === 'abandoned') document.getElementById('filterBtnAbandoned')?.classList.add('active');
+  renderOrdersTable();
+}
+
 async function loadOrders() {
   const tbody = document.getElementById('ordersTableBody');
   tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding: 20px;">Cargando pedidos...</td></tr>';
 
   try {
     const res = await fetch('/api/admin/orders');
-    const orders = await res.json();
-
-    if (orders.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding: 30px; color: #64748b;">No hay pedidos registrados aún.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = orders.map(ord => {
-      const itemsList = ord.items.map(it => `• ${it.quantity}x ${it.title}`).join('<br>');
-      const phoneClean = ord.customer_phone ? ord.customer_phone.replace(/\D/g, '') : '';
-      const whatsappBtn = phoneClean ? `
-        <a href="https://wa.me/${phoneClean}" target="_blank" class="btn-sm-action btn-whatsapp-sm" title="Escribir por WhatsApp">
-          <i class="fa-brands fa-whatsapp"></i> Chat
-        </a>
-      ` : '';
-
-      return `
-        <tr>
-          <td><strong>${ord.order_code}</strong></td>
-          <td style="font-size:0.8rem; color:#64748b;">${ord.created_at || '-'}</td>
-          <td>
-            <strong>${ord.customer_name}</strong><br>
-            <span style="font-size:0.8rem; color:#64748b;">${ord.customer_phone || ''}</span>
-            ${whatsappBtn}
-          </td>
-          <td style="font-size:0.85rem;">${itemsList}</td>
-          <td><strong>$${ord.total.toLocaleString('es-AR')}</strong></td>
-          <td class="text-green">+$${ord.estimated_profit.toLocaleString('es-AR')}</td>
-          <td>
-            <select class="form-group" style="padding:4px 8px; font-size:0.8rem; margin:0;" onchange="updateOrderStatus(${ord.id}, this.value)">
-              <option value="nuevo" ${ord.order_status === 'nuevo' ? 'selected' : ''}>Nuevo</option>
-              <option value="pagado" ${ord.order_status === 'pagado' ? 'selected' : ''}>Pagado</option>
-              <option value="en_proveedor" ${ord.order_status === 'en_proveedor' ? 'selected' : ''}>En Dropsheable</option>
-              <option value="enviado" ${ord.order_status === 'enviado' ? 'selected' : ''}>Enviado</option>
-              <option value="entregado" ${ord.order_status === 'entregado' ? 'selected' : ''}>Entregado</option>
-              <option value="cancelado" ${ord.order_status === 'cancelado' ? 'selected' : ''}>Cancelado</option>
-            </select>
-          </td>
-          <td>
-            <input type="text" value="${ord.tracking_code || ''}" placeholder="Guía de Correo" style="width:130px; font-size:0.8rem; padding:4px;" onchange="updateOrderTracking(${ord.id}, this.value)">
-          </td>
-          <td>
-            <span class="status-pill status-${ord.order_status}">${ord.order_status.toUpperCase()}</span>
-          </td>
-        </tr>
-      `;
-    }).join('');
+    allAdminOrders = await res.json();
+    renderOrdersTable();
   } catch (e) {
     tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:red;">Error cargando pedidos.</td></tr>';
   }
 }
 
+function renderOrdersTable() {
+  const tbody = document.getElementById('ordersTableBody');
+  if (!tbody) return;
+
+  const totalOrders = allAdminOrders.length;
+  const paidOrders = allAdminOrders.filter(o => o.payment_status === 'approved' || o.order_status === 'pagado');
+  const abandonedOrders = allAdminOrders.filter(o => !(o.payment_status === 'approved' || o.order_status === 'pagado'));
+
+  // Actualizar contadores en los botones de filtro
+  const countAll = document.getElementById('countAllOrders');
+  const countPaid = document.getElementById('countPaidOrders');
+  const countAbandoned = document.getElementById('countAbandonedOrders');
+  if (countAll) countAll.innerText = totalOrders;
+  if (countPaid) countPaid.innerText = paidOrders.length;
+  if (countAbandoned) countAbandoned.innerText = abandonedOrders.length;
+
+  let filtered = allAdminOrders;
+  if (currentOrdersFilter === 'paid') filtered = paidOrders;
+  if (currentOrdersFilter === 'abandoned') filtered = abandonedOrders;
+
+  if (filtered.length === 0) {
+    let msg = 'No hay pedidos registrados aún.';
+    if (currentOrdersFilter === 'paid') msg = 'No hay pedidos pagados confirmados en este momento.';
+    if (currentOrdersFilter === 'abandoned') msg = 'No hay carritos abandonados pendientes.';
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 30px; color: #64748b;">${msg}</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(ord => {
+    const isPaid = (ord.payment_status === 'approved' || ord.order_status === 'pagado');
+    const itemsList = ord.items.map(it => `• ${it.quantity}x ${it.title}`).join('<br>');
+    const phoneClean = ord.customer_phone ? ord.customer_phone.replace(/\D/g, '') : '';
+    
+    // Botón WhatsApp y Mensaje de Recuperación
+    const firstTitle = ord.items && ord.items[0] ? ord.items[0].title : 'tu pedido';
+    const recoverMsg = encodeURIComponent(`Hola ${ord.customer_name}! Te escribo de EcoMarvex por tu pedido de ${firstTitle}. Vimos que no pudiste completar el pago en la web, ¿tuviste algún inconveniente o querés que te pasemos los datos para pagar por transferencia directa con 10% de descuento?`);
+    const waRecoverUrl = phoneClean ? `https://wa.me/${phoneClean}?text=${recoverMsg}` : '#';
+    const waChatUrl = phoneClean ? `https://wa.me/${phoneClean}` : '#';
+
+    // Badge de Estado de Pago
+    const payBadge = isPaid 
+      ? `<span style="background:#dcfce7; color:#166534; padding:3px 8px; border-radius:6px; font-weight:700; font-size:0.75rem; display:inline-flex; align-items:center; gap:4px;"><i class="fa-solid fa-circle-check"></i> PAGADO (${(ord.payment_method || 'mp').toUpperCase()})</span>`
+      : `<span style="background:#fef3c7; color:#92400e; padding:3px 8px; border-radius:6px; font-weight:700; font-size:0.75rem; display:inline-flex; align-items:center; gap:4px;"><i class="fa-solid fa-clock"></i> PENDIENTE (${(ord.payment_method || 'mp').toUpperCase()})</span>`;
+
+    // Acción sugerida
+    const actionCell = isPaid
+      ? `<button class="btn-recuperar-sm" style="background:#0f172a; border-color:#334155; color:#38bdf8;" onclick="copyDispatchSheet(${ord.id})" title="Copiar ficha lista para despachar en proveedor o Dropsheable">
+           <i class="fa-solid fa-copy"></i> Despacho
+         </button>`
+      : (phoneClean ? `
+          <a href="${waRecoverUrl}" target="_blank" class="btn-recuperar-sm" title="Contactar por WhatsApp para recuperar venta">
+            <i class="fa-brands fa-whatsapp"></i> Recuperar
+          </a>
+        ` : '<span style="color:#64748b; font-size:0.75rem;">Sin teléfono</span>');
+
+    return `
+      <tr style="${!isPaid ? 'background-color: #fffdfa;' : ''}">
+        <td><strong>${ord.order_code}</strong></td>
+        <td style="font-size:0.8rem; color:#64748b;">${ord.created_at || '-'}</td>
+        <td>
+          <strong>${ord.customer_name}</strong><br>
+          <span style="font-size:0.8rem; color:#64748b;">${ord.customer_phone || ''}</span>
+          ${phoneClean ? `<a href="${waChatUrl}" target="_blank" style="margin-left:4px; font-size:0.8rem; color:#25d366;"><i class="fa-brands fa-whatsapp"></i></a>` : ''}
+        </td>
+        <td style="font-size:0.82rem;">${itemsList}</td>
+        <td><strong>$${ord.total.toLocaleString('es-AR')}</strong></td>
+        <td>${payBadge}</td>
+        <td>
+          <select class="form-group" style="padding:4px 8px; font-size:0.8rem; margin:0;" onchange="updateOrderStatus(${ord.id}, this.value)">
+            <option value="nuevo" ${ord.order_status === 'nuevo' ? 'selected' : ''}>Nuevo</option>
+            <option value="pagado" ${ord.order_status === 'pagado' ? 'selected' : ''}>Pagado</option>
+            <option value="en_proveedor" ${ord.order_status === 'en_proveedor' ? 'selected' : ''}>En Dropsheable</option>
+            <option value="enviado" ${ord.order_status === 'enviado' ? 'selected' : ''}>Enviado</option>
+            <option value="entregado" ${ord.order_status === 'entregado' ? 'selected' : ''}>Entregado</option>
+            <option value="cancelado" ${ord.order_status === 'cancelado' ? 'selected' : ''}>Cancelado</option>
+          </select>
+        </td>
+        <td>
+          <input type="text" value="${ord.tracking_code || ''}" placeholder="Guía Andreani" style="width:120px; font-size:0.8rem; padding:4px;" onchange="updateOrderTracking(${ord.id}, this.value)">
+        </td>
+        <td>${actionCell}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
 async function updateOrderStatus(orderId, newStatus) {
   try {
+    const payload = { order_status: newStatus };
+    if (newStatus === 'pagado') {
+      payload.payment_status = 'approved';
+    }
     await fetch(`/api/admin/orders/${orderId}/status`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ order_status: newStatus })
+      body: JSON.stringify(payload)
     });
+    const ord = allAdminOrders.find(o => o.id === orderId);
+    if (ord) {
+      ord.order_status = newStatus;
+      if (payload.payment_status) ord.payment_status = payload.payment_status;
+    }
+    renderOrdersTable();
     loadDashboardStats();
   } catch (e) {
     alert("Error actualizando estado del pedido");
@@ -220,42 +283,139 @@ async function updateOrderTracking(orderId, tracking) {
   }
 }
 
+function copyDispatchSheet(orderId) {
+  const ord = allAdminOrders.find(o => o.id === orderId);
+  if (!ord) return;
+  const itemsText = (ord.items || []).map(it => `• ${it.quantity}x ${it.title} (SKU: ${it.supplier_sku || 'N/A'})\n  Origen: ${it.shipping_origin || 'Genérico'}`).join('\n');
+  const text = `📦 ORDEN DE DESPACHO ECOMARVEX: ${ord.order_code}
+Cliente: ${ord.customer_name} (Tel: ${ord.customer_phone || 'N/A'})
+Email: ${ord.customer_email || 'N/A'}
+Dirección: ${ord.shipping_address || 'A convenir'}, ${ord.shipping_city || ''} (${ord.shipping_province || ''}) - CP: ${ord.shipping_postal_code || ''}
+
+PRODUCTOS A DESPACHAR:
+${itemsText}
+
+Total Abonado: $${ord.total.toLocaleString('es-AR')} (${(ord.payment_method || 'Mercado Pago').toUpperCase()})`;
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      alert(`✅ ¡Ficha de despacho ${ord.order_code} copiada al portapapeles!\n\nLista para pegar en Dropsheable o WhatsApp del proveedor.`);
+    }).catch(() => {
+      prompt("Copiá la ficha de despacho:", text);
+    });
+  } else {
+    prompt("Copiá la ficha de despacho:", text);
+  }
+}
+
+// SUBIDA DE FOTOS DESDE EL CELULAR O PC
+async function handleImageFileUpload(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+
+  const statusEl = document.getElementById('uploadStatusText');
+  const inputUrl = document.getElementById('prodImageUrl');
+
+  if (statusEl) {
+    statusEl.style.display = 'block';
+    statusEl.style.color = '#4f46e5';
+    statusEl.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Subiendo foto...';
+  }
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const res = await fetch('/api/admin/upload-image', {
+      method: 'POST',
+      body: formData
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      inputUrl.value = data.url;
+      updateImagePreview(data.url);
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.style.color = '#10b981';
+        statusEl.innerHTML = '<i class="fa-solid fa-circle-check"></i> ¡Foto subida exitosamente!';
+      }
+    } else {
+      alert("Error al subir foto: " + (data.detail || "Archivo no admitido o muy pesado"));
+      if (statusEl) statusEl.style.display = 'none';
+    }
+  } catch (err) {
+    console.error("Error subiendo foto:", err);
+    alert("Error de conexión al subir la foto.");
+    if (statusEl) statusEl.style.display = 'none';
+  }
+}
+
 // PRODUCTOS
 async function loadProducts() {
   const tbody = document.getElementById('productsTableBody');
-  tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">Cargando catálogo...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px;">Cargando catálogo...</td></tr>';
 
   try {
     const res = await fetch('/api/admin/products');
     const prods = await res.json();
+    allProductsCache = prods;
+
+    if (!prods || prods.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:25px; color:#64748b;">No hay productos cargados aún. Tocá en <strong>+ Cargar Producto</strong> para empezar.</td></tr>';
+      return;
+    }
 
     tbody.innerHTML = prods.map(p => {
-      const profit = p.sale_price - p.cost_price;
-      const margin = p.cost_price > 0 ? Math.round((profit / p.cost_price) * 100) : 100;
+      const transferPrice = Math.round(p.sale_price * 0.90);
+      const stockBadge = p.stock === 1 
+        ? `<span class="status-pill" style="background:#fef3c7; color:#b45309; font-weight:700;"><i class="fa-solid fa-fire"></i> ¡1 ud (Única)!</span>`
+        : (p.stock > 1 
+          ? `<span class="status-pill" style="background:#dcfce7; color:#15803d;">${p.stock} disponibles</span>` 
+          : `<span class="status-pill" style="background:#fee2e2; color:#b91c1c;">Agotado</span>`);
+
       return `
         <tr>
-          <td><img src="${p.image_url || 'https://via.placeholder.com/50'}" style="width:45px; height:45px; object-fit:cover; border-radius:6px;"></td>
           <td>
-            <strong>${p.title}</strong><br>
-            <span style="font-size:0.75rem; color:#64748b;">SKU: ${p.supplier_sku || 'N/A'}</span>
-            <span style="font-size:0.75rem; color:#0369a1; margin-left:6px;"><i class="fa-solid fa-location-dot"></i> ${p.shipping_origin || 'CABA / GBA'}</span>
-            ${p.supplier_url ? `<a href="${p.supplier_url}" target="_blank" style="font-size:0.75rem; margin-left:6px; color:#0284c7;"><i class="fa-solid fa-arrow-up-right-from-square"></i> Dropsheable</a>` : ''}
+            <img src="${p.image_url || '/static/images/ecomarvex_logo_500x500.png'}" alt="${p.title}" style="width:50px; height:50px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1;">
           </td>
-          <td><span class="status-pill" style="background:#e2e8f0; color:#334155;">${p.category}</span></td>
-          <td>$${p.cost_price.toLocaleString('es-AR')}</td>
-          <td><strong>$${p.sale_price.toLocaleString('es-AR')}</strong></td>
-          <td class="text-green">+$${profit.toLocaleString('es-AR')} (${margin}%)</td>
-          <td>${p.stock}</td>
           <td>
-            <button class="btn-sm-action" onclick="openAiGenerator(${p.id}, '${p.title.replace(/'/g, "\\'")}')" style="color:#8b5cf6;" title="Generar Publicación Viral con IA"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
-            <button class="btn-sm-action" onclick='editProduct(${JSON.stringify(p)})' title="Editar"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn-sm-action" onclick="deleteProduct(${p.id})" style="color:red;" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+            <div style="font-weight:700; color:#1e293b; font-size:0.95rem;">${p.title}</div>
+            <div style="display:flex; gap:6px; margin-top:3px; flex-wrap:wrap; align-items:center;">
+              <span class="status-pill" style="background:#e0e7ff; color:#3730a3; font-size:0.75rem;">${p.category || 'General'}</span>
+              <span style="font-size:0.75rem; color:#64748b;"><i class="fa-solid fa-location-dot"></i> ${p.shipping_origin || 'Stock Propio'}</span>
+              ${p.active === 1 ? '<span style="color:#10b981; font-size:0.75rem;"><i class="fa-solid fa-check"></i> Activo</span>' : '<span style="color:#94a3b8; font-size:0.75rem;">Pausado</span>'}
+            </div>
+          </td>
+          <td>
+            <strong style="font-size:1.05rem; color:#0f172a;">$${p.sale_price.toLocaleString('es-AR')}</strong>
+            ${p.discount_price > p.sale_price ? `<div style="text-decoration:line-through; font-size:0.8rem; color:#94a3b8;">$${p.discount_price.toLocaleString('es-AR')}</div>` : ''}
+          </td>
+          <td>
+            <div style="color:#15803d; font-weight:700; font-size:0.95rem;">
+              <i class="fa-solid fa-bolt"></i> $${transferPrice.toLocaleString('es-AR')}
+            </div>
+            <div style="font-size:0.75rem; color:#166534;">(10% OFF directo)</div>
+          </td>
+          <td>${stockBadge}</td>
+          <td>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button class="btn-sm-action" onclick="openAiGenerator(${p.id}, '${p.title.replace(/'/g, "\\'")}')" style="background:#ede9fe; color:#6d28d9; border:1px solid #c4b5fd; padding:6px 10px; border-radius:6px;" title="Generar Comercial de 15s con IA">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> 15s Anuncio
+              </button>
+              <button class="btn-sm-action" onclick='editProduct(${JSON.stringify(p).replace(/'/g, "&apos;")})' title="Editar" style="padding:6px 10px; border-radius:6px; background:#f1f5f9; border:1px solid #cbd5e1;">
+                <i class="fa-solid fa-pen"></i>
+              </button>
+              <button class="btn-sm-action" onclick="deleteProduct(${p.id})" style="color:#dc2626; padding:6px 10px; border-radius:6px; background:#fee2e2; border:1px solid #fca5a5;" title="Eliminar">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </div>
           </td>
         </tr>
       `;
     }).join('');
   } catch (e) {
-    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:red;">Error cargando catálogo.</td></tr>';
+    console.error("Error al cargar productos:", e);
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:red; padding:20px;">Error cargando catálogo.</td></tr>';
   }
 }
 
@@ -265,17 +425,25 @@ function calcProfit() {
   const profit = sale - cost;
   const margin = cost > 0 ? Math.round((profit / cost) * 100) : (sale > 0 ? 100 : 0);
 
-  document.getElementById('calcProfitAmount').innerText = `$${profit.toLocaleString('es-AR')}`;
-  document.getElementById('calcProfitMargin').innerText = `${margin}%`;
+  const amountEl = document.getElementById('calcProfitAmount');
+  const marginEl = document.getElementById('calcProfitMargin');
+  if (amountEl) amountEl.innerText = `$${profit.toLocaleString('es-AR')}`;
+  if (marginEl) marginEl.innerText = `${margin}%`;
 }
 
 function openProductModal() {
   document.getElementById('prodEditId').value = '';
   document.getElementById('productForm').reset();
-  document.getElementById('prodSupplierName').value = 'Dropsheable Mayorista';
-  document.getElementById('prodShippingOrigin').value = 'CABA / GBA';
-  document.getElementById('prodDispatchTime').value = '24-48 hs hábiles';
-  document.getElementById('productModalTitle').innerText = 'Nuevo Producto';
+  document.getElementById('prodStock').value = '1';
+  document.getElementById('prodCategory').value = 'Perfumería Masculina';
+  document.getElementById('prodSupplierName').value = 'EcoMarvex (Stock Propio)';
+  document.getElementById('prodShippingOrigin').value = 'Buenos Aires (Stock Inmediato)';
+  document.getElementById('prodDispatchTime').value = 'Despacho en 24 hs';
+  document.getElementById('prodImageUrl').value = '';
+  const uploadStatus = document.getElementById('uploadStatusText');
+  if (uploadStatus) uploadStatus.style.display = 'none';
+  document.getElementById('productModalTitle').innerText = 'Cargar Producto';
+  updateImagePreview('');
   calcProfit();
   document.getElementById('productModal').classList.add('open');
 }
@@ -283,24 +451,47 @@ function openProductModal() {
 function editProduct(p) {
   document.getElementById('prodEditId').value = p.id;
   document.getElementById('prodTitle').value = p.title;
-  document.getElementById('prodCategory').value = p.category;
-  document.getElementById('prodStock').value = p.stock;
-  document.getElementById('prodImageUrl').value = p.image_url;
-  document.getElementById('prodDescription').value = p.description;
-  document.getElementById('prodCostPrice').value = p.cost_price;
-  document.getElementById('prodSalePrice').value = p.sale_price;
+  document.getElementById('prodCategory').value = p.category || 'General';
+  document.getElementById('prodStock').value = p.stock !== undefined ? p.stock : 1;
+  document.getElementById('prodImageUrl').value = p.image_url || '';
+  document.getElementById('prodDescription').value = p.description || '';
+  document.getElementById('prodCostPrice').value = p.cost_price || 0;
+  document.getElementById('prodSalePrice').value = p.sale_price || 0;
   document.getElementById('prodDiscountPrice').value = p.discount_price || 0;
   document.getElementById('prodSupplierSku').value = p.supplier_sku || '';
   document.getElementById('prodSupplierUrl').value = p.supplier_url || '';
-  document.getElementById('prodSupplierName').value = p.supplier_name || 'Dropsheable Mayorista';
-  document.getElementById('prodShippingOrigin').value = p.shipping_origin || 'CABA / GBA';
-  document.getElementById('prodDispatchTime').value = p.dispatch_time || '24-48 hs hábiles';
-  document.getElementById('prodFeatured').checked = p.featured === 1;
-  document.getElementById('prodActive').checked = p.active === 1;
+  document.getElementById('prodSupplierName').value = p.supplier_name || 'EcoMarvex (Stock Propio)';
+  document.getElementById('prodShippingOrigin').value = p.shipping_origin || 'Buenos Aires (Stock Inmediato)';
+  document.getElementById('prodDispatchTime').value = p.dispatch_time || 'Despacho en 24 hs';
+  
+  const uploadStatus = document.getElementById('uploadStatusText');
+  if (uploadStatus) uploadStatus.style.display = 'none';
 
   document.getElementById('productModalTitle').innerText = 'Editar Producto';
   calcProfit();
+  updateImagePreview(p.image_url);
   document.getElementById('productModal').classList.add('open');
+}
+
+function updateImagePreview(url) {
+  const thumb = document.getElementById('imgPreviewThumb');
+  const txt = document.getElementById('imgPreviewText');
+  if (!thumb || !txt) return;
+  const cleanUrl = (url || '').trim();
+  if (cleanUrl.startsWith('http') || cleanUrl.startsWith('/')) {
+    thumb.src = cleanUrl;
+    thumb.style.display = 'block';
+    thumb.onerror = () => {
+      thumb.style.display = 'none';
+      txt.innerHTML = '<span style="color:#ef4444; font-weight:600;"><i class="fa-solid fa-triangle-exclamation"></i> No se pudo cargar la vista previa.</span>';
+    };
+    thumb.onload = () => {
+      txt.innerHTML = `<span style="color:#10b981; font-weight:600;"><i class="fa-solid fa-circle-check"></i> Foto lista</span><br><span style="color:#64748b; font-size:0.8rem;">Se verá perfecta en la tienda.</span>`;
+    };
+  } else {
+    thumb.style.display = 'none';
+    txt.innerHTML = 'Tocá el botón de arriba para sacar una foto con el celular o elegir de tu galería.';
+  }
 }
 
 function closeProductModal() {
@@ -310,22 +501,29 @@ function closeProductModal() {
 async function saveProduct(e) {
   e.preventDefault();
   const id = document.getElementById('prodEditId').value;
+  const salePrice = parseFloat(document.getElementById('prodSalePrice').value) || 0;
+  
+  if (salePrice <= 0) {
+    alert("Por favor ingresá un precio de venta mayor a 0.");
+    return;
+  }
+
   const payload = {
-    title: document.getElementById('prodTitle').value,
-    category: document.getElementById('prodCategory').value || 'General',
-    stock: parseInt(document.getElementById('prodStock').value) || 0,
-    image_url: document.getElementById('prodImageUrl').value,
-    description: document.getElementById('prodDescription').value,
-    cost_price: parseFloat(document.getElementById('prodCostPrice').value) || 0,
-    sale_price: parseFloat(document.getElementById('prodSalePrice').value) || 0,
-    discount_price: parseFloat(document.getElementById('prodDiscountPrice').value) || 0,
-    supplier_sku: document.getElementById('prodSupplierSku').value,
-    supplier_url: document.getElementById('prodSupplierUrl').value,
-    supplier_name: document.getElementById('prodSupplierName').value || 'Dropsheable Mayorista',
-    shipping_origin: document.getElementById('prodShippingOrigin').value || 'CABA / GBA',
-    dispatch_time: document.getElementById('prodDispatchTime').value || '24-48 hs hábiles',
-    featured: document.getElementById('prodFeatured').checked ? 1 : 0,
-    active: document.getElementById('prodActive').checked ? 1 : 0
+    title: document.getElementById('prodTitle').value.trim(),
+    category: document.getElementById('prodCategory').value.trim() || 'General',
+    stock: parseInt(document.getElementById('prodStock').value) || 1,
+    image_url: document.getElementById('prodImageUrl').value.trim(),
+    description: document.getElementById('prodDescription').value.trim(),
+    cost_price: parseFloat(document.getElementById('prodCostPrice').value) || 0.0,
+    sale_price: salePrice,
+    discount_price: parseFloat(document.getElementById('prodDiscountPrice').value) || 0.0,
+    supplier_sku: document.getElementById('prodSupplierSku').value.trim(),
+    supplier_url: document.getElementById('prodSupplierUrl').value.trim(),
+    supplier_name: document.getElementById('prodSupplierName').value.trim() || 'EcoMarvex (Stock Propio)',
+    shipping_origin: document.getElementById('prodShippingOrigin').value.trim() || 'Buenos Aires (Stock Inmediato)',
+    dispatch_time: document.getElementById('prodDispatchTime').value.trim() || 'Despacho en 24 hs',
+    featured: 0,
+    active: 1
   };
 
   const url = id ? `/api/admin/products/${id}` : '/api/admin/products';
@@ -338,6 +536,18 @@ async function saveProduct(e) {
       body: JSON.stringify(payload)
     });
     if (res.ok) {
+      closeProductModal();
+      await loadProducts();
+      alert("✅ Producto guardado correctamente.");
+    } else {
+      const err = await res.json().catch(() => ({}));
+      alert("Error al guardar: " + (err.detail || "Verificá los datos ingresados."));
+    }
+  } catch (err) {
+    console.error("Error guardando producto:", err);
+    alert("Error de conexión al guardar el producto.");
+  }
+}
       closeProductModal();
       loadProducts();
     } else {
@@ -802,10 +1012,21 @@ async function loadDropsheableCatalog() {
 
       return `
         <div class="dsh-card">
-          <div class="dsh-card-img-wrap">
-            <img src="${prod.image_url}" alt="${prod.title}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=600'">
-            <span class="dsh-card-origin-tag"><i class="fa-solid fa-location-dot"></i> ${prod.shipping_origin}</span>
-            <span class="dsh-card-stock-tag"><i class="fa-solid fa-boxes-stacked"></i> ${prod.stock} u.</span>
+          <div class="dsh-card-img-wrap" style="${!prod.image_url ? 'background:#fff1f2;' : ''}">
+            ${prod.image_url ? `
+              <img src="${prod.image_url}" alt="${prod.title}" loading="lazy">
+              <span class="dsh-card-origin-tag"><i class="fa-solid fa-location-dot"></i> ${prod.shipping_origin}</span>
+              <span class="dsh-card-stock-tag"><i class="fa-solid fa-boxes-stacked"></i> ${prod.stock} u.</span>
+              <span style="position:absolute; bottom:6px; right:6px; background:#10b981; color:#fff; font-size:0.68rem; font-weight:700; padding:2px 6px; border-radius:4px; box-shadow:0 2px 4px rgba(0,0,0,0.15);"><i class="fa-solid fa-certificate"></i> Foto Real</span>
+            ` : `
+              <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; text-align:center; padding:12px; color:#e11d48;">
+                <i class="fa-solid fa-triangle-exclamation" style="font-size:1.8rem; margin-bottom:6px;"></i>
+                <strong style="font-size:0.82rem; color:#9f1239;">Sin Foto del Proveedor</strong>
+                <span style="font-size:0.72rem; color:#64748b; margin-top:2px;">El mayorista no subió imagen a Dropsheable</span>
+              </div>
+              <span class="dsh-card-origin-tag"><i class="fa-solid fa-location-dot"></i> ${prod.shipping_origin}</span>
+              <span class="dsh-card-stock-tag" style="background:#be123c;"><i class="fa-solid fa-boxes-stacked"></i> ${prod.stock} u.</span>
+            `}
           </div>
           <div class="dsh-card-body">
             <span class="dsh-category-tag">${prod.category}</span>
@@ -838,8 +1059,8 @@ async function loadDropsheableCatalog() {
                   <i class="fa-solid fa-circle-check"></i> Ya en tu Tienda
                 </button>
               ` : `
-                <button class="dsh-import-btn" id="btnImport_${index}" onclick="importDropsheableProduct(this, '${encodedProd}')">
-                  <i class="fa-solid fa-bolt"></i> Importar a mi Tienda (1 Clic)
+                <button class="dsh-import-btn" ${!prod.image_url ? 'style="background:#f59e0b;"' : ''} id="btnImport_${index}" onclick="importDropsheableProduct(this, '${encodedProd}')">
+                  ${!prod.image_url ? '<i class="fa-solid fa-triangle-exclamation"></i> Importar (Sin Foto Mayorista)' : '<i class="fa-solid fa-bolt"></i> Importar a mi Tienda (1 Clic)'}
                 </button>
               `}
             </div>

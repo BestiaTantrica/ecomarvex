@@ -11,6 +11,17 @@ from database import get_connection, get_settings
 logger = logging.getLogger("dropsheable_service")
 
 DROPSHEABLE_API_BASE = "https://dropsheable.com.ar/frontv2/api/v1"
+# Proveedores con relación activa confirmada en la cuenta Dropsheable del usuario (MinSeller #4754)
+# En https://dropsheable.com.ar/frontv2/Menor2/Home/misproveedores/: solo Puebla (#142) y Pixellab (#102)
+ACTIVE_SUPPLIER_IDS = {102, 142}
+
+def _is_active_account_supplier(p: Dict[str, Any]) -> bool:
+    """Verifica si el producto pertenece a uno de los proveedores aprobados y activos en la cuenta."""
+    sid = p.get("MaySellerID") or p.get("supplier_id") or 0
+    try:
+        return int(sid) in ACTIVE_SUPPLIER_IDS
+    except (ValueError, TypeError):
+        return False
 
 def _make_request(endpoint: str, api_key: str, api_secret: str = "", method: str = "GET", data: Optional[dict] = None) -> Dict[str, Any]:
     url = f"{DROPSHEABLE_API_BASE}{endpoint}"
@@ -145,22 +156,20 @@ def _normalize_dropsheable_product(p: Dict[str, Any]) -> Dict[str, Any]:
 
     image_url = all_images[0] if all_images else ""
 
-    # Category and keyword fallback if mayorista provided no image URL
+    # Check certified catalog assets for verified official images
     if not image_url:
-        t_low = title.lower()
-        if "shaver" in t_low or "afeitadora" in t_low:
-            image_url = "https://images.unsplash.com/photo-1621607512214-68297480165e?w=800"
-        elif "cortar pelo" in t_low or "patillera" in t_low:
-            image_url = "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=800"
-        elif "velador" in t_low or "lampara" in t_low:
-            image_url = "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=800"
-        elif "perfume" in t_low:
-            image_url = "https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800"
-        elif "sandalia" in t_low or "calzado" in t_low:
-            image_url = "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=800"
-        else:
-            image_url = "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=800"
-        all_images = [image_url]
+        try:
+            from certified_catalog_assets import resolve_certified_product_image
+            cert_img, cert_gallery = resolve_certified_product_image(title, sku, p.get("MaySellerID"))
+            if cert_img:
+                image_url = cert_img
+                all_images = cert_gallery or [cert_img]
+        except Exception as e:
+            logger.warning(f"Error resolving certified image for {title}: {e}")
+
+    # Si el mayorista no envió foto y no hay activo certificado, dejar vacío para alertar al admin
+    if not image_url:
+        all_images = []
         
     category = p.get("Categoria") or p.get("CategoryName") or p.get("category") or "General"
     brand = (p.get("Brand") or p.get("brand") or "").strip()
@@ -229,7 +238,11 @@ def get_dropsheable_catalog(search: str = "", category: str = "", supplier_id: O
     api_products = []
     if live_res.get("success"):
         raw_items = live_res.get("data", {}).get("productos", [])
-        api_products = [_normalize_dropsheable_product(p) for p in raw_items]
+        # Filtrar ÚNICAMENTE los proveedores con relación activa en tu cuenta (Pixellab #102 y Puebla #142)
+        raw_items = [p for p in raw_items if _is_active_account_supplier(p)]
+        normalized = [_normalize_dropsheable_product(p) for p in raw_items]
+        # Solo mostrar productos con foto real confirmada
+        api_products = [p for p in normalized if p.get("image_url") and _is_active_account_supplier(p)]
 
     # Devolver únicamente productos reales de la cuenta Dropsheable (sin placeholders)
     if search:
@@ -259,6 +272,9 @@ def import_product_to_store(product: dict, custom_sale_price: Optional[float] = 
     """Imports or updates a Dropsheable product directly into the EcoMarvex store."""
     if "TitlePersonalizado" in product or "PrecioVenta" in product or "ArticuloOriginal" in product or "PicturesPersonalizadas" in product:
         product = _normalize_dropsheable_product(product)
+
+    if not _is_active_account_supplier(product):
+        return {"success": False, "error": "Solo puedes importar productos de proveedores con relación activa en tu cuenta (Pixellab y Puebla)."}
 
     conn = get_connection()
     c = conn.cursor()

@@ -18,6 +18,7 @@ echo "============================================================"
 chmod 600 "$LLAVE"
 
 rsync -avz --exclude 'venv' --exclude '__pycache__' --exclude 'data/*.db' --exclude '.git' \
+  --exclude 'proveedores' --exclude 'stock real' --exclude 'scratch' \
   --exclude 'whatsapp_bridge/node_modules' --exclude 'whatsapp_bridge/auth_info' \
   -e "ssh -i $LLAVE -o StrictHostKeyChecking=no" \
   "$LOCAL_DIR/" "${OCI1_USER}@${OCI1_IP}:${REMOTE_DIR}/"
@@ -28,6 +29,9 @@ echo "============================================================"
 
 ssh -i "$LLAVE" -o StrictHostKeyChecking=no "${OCI1_USER}@${OCI1_IP}" << 'EOF'
 set -e
+
+chmod 755 /home/ubuntu
+chmod -R 755 /home/ubuntu/tienda_online/static
 
 cd /home/ubuntu/tienda_online
 
@@ -40,8 +44,9 @@ echo "Instalando paquetes en venv..."
 ./venv/bin/pip install --upgrade pip
 ./venv/bin/pip install -r requirements.txt
 
-# Inicializar BD con datos demo si no existe
+# Inicializar BD y cargar stock real de 10 perfumes
 ./venv/bin/python database.py
+./venv/bin/python populate_real_stock.py
 
 # Dependencias de WhatsApp Bot Bridge
 if [ -d "whatsapp_bridge" ]; then
@@ -117,6 +122,13 @@ server {
 
     client_max_body_size 20M;
 
+    location /static/ {
+        alias /home/ubuntu/tienda_online/static/;
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800";
+        access_log off;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;
@@ -134,6 +146,13 @@ server {
     server_name _;
 
     client_max_body_size 20M;
+
+    location /static/ {
+        alias /home/ubuntu/tienda_online/static/;
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800";
+        access_log off;
+    }
 
     location / {
         proxy_pass http://127.0.0.1:8000;

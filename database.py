@@ -92,6 +92,7 @@ def init_db():
         "whatsapp_phone": "5491100000000",
         "mp_public_key": "",
         "mp_access_token": "",
+        "mp_webhook_secret": "",
         "bank_cbu": "",
         "bank_alias": "",
         "bank_holder": "",
@@ -113,10 +114,35 @@ def init_db():
     for k, v in defaults.items():
         c.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
         
-        
+    # Tabla de Historial de WhatsApp (Memoria conversacional y trazabilidad)
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS whatsapp_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sender_jid TEXT NOT NULL,
+        role TEXT NOT NULL,
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """)
+    c.execute("CREATE INDEX IF NOT EXISTS idx_whatsapp_jid ON whatsapp_messages(sender_jid)")
+    
+    # Tabla de Pausas por Intervención Humana (Tomás toma el control manual)
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS whatsapp_human_pauses (
+        sender_jid TEXT PRIMARY KEY,
+        paused_until TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """)
         
     conn.commit()
     conn.close()
+    
+    try:
+        from mercadopago_precision import init_precision_tables
+        init_precision_tables(DB_PATH)
+    except Exception as e:
+        print(f"Aviso al inicializar tablas de precisión: {e}")
 
 def get_settings():
     conn = get_connection()
@@ -133,6 +159,69 @@ def update_setting(key, value):
     conn.commit()
     conn.close()
 
+def save_whatsapp_message(sender_jid: str, role: str, message: str):
+    """Guarda un mensaje del cliente o del asistente para dar memoria conversacional."""
+    try:
+        conn = get_connection()
+        c = conn.cursor()
+        c.execute(
+            "INSERT INTO whatsapp_messages (sender_jid, role, message, created_at) VALUES (?, ?, ?, ?)",
+            (sender_jid, role, message, datetime.now().isoformat())
+        )
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"Error guardando mensaje en whatsapp_messages: {e}")
+
+def get_whatsapp_history(sender_jid: str, limit: int = 8):
+    """Recupera los últimos mensajes de un contacto en orden cronológico."""
+    try:
+        conn = get_connection()
+        c = conn.cursor()
+        c.execute(
+            "SELECT role, message, created_at FROM whatsapp_messages WHERE sender_jid = ? ORDER BY id DESC LIMIT ?",
+            (sender_jid, limit)
+        )
+        rows = c.fetchall()
+        conn.close()
+        return [dict(r) for r in reversed(rows)]
+    except Exception as e:
+        print(f"Error recuperando historial de WhatsApp: {e}")
+        return []
+
+def set_whatsapp_human_pause(sender_jid: str, hours: int = 12):
+    """Pausa la auto-respuesta cuando Tomás responde manualmente a un cliente."""
+    try:
+        from datetime import timedelta
+        until = (datetime.now() + timedelta(hours=hours)).isoformat()
+        conn = get_connection()
+        c = conn.cursor()
+        c.execute(
+            "INSERT OR REPLACE INTO whatsapp_human_pauses (sender_jid, paused_until, updated_at) VALUES (?, ?, ?)",
+            (sender_jid, until, datetime.now().isoformat())
+        )
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"Error seteando pausa humana de WhatsApp: {e}")
+
+def is_whatsapp_human_paused(sender_jid: str) -> bool:
+    """Verifica si la conversación está pausada por intervención de Tomás."""
+    try:
+        conn = get_connection()
+        c = conn.cursor()
+        c.execute("SELECT paused_until FROM whatsapp_human_pauses WHERE sender_jid = ?", (sender_jid,))
+        row = c.fetchone()
+        conn.close()
+        if not row:
+            return False
+        until = datetime.fromisoformat(row["paused_until"])
+        return datetime.now() < until
+    except Exception as e:
+        print(f"Error verificando pausa humana de WhatsApp: {e}")
+        return False
+
 if __name__ == "__main__":
     init_db()
     print("Base de datos inicializada correctamente.")
+

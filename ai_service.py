@@ -4,6 +4,9 @@ import json
 import sqlite3
 import logging
 import requests
+import difflib
+import unicodedata
+from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional, Tuple
 
 logger = logging.getLogger("ai_service")
@@ -113,66 +116,347 @@ Responde ÚNICAMENTE con el objeto JSON puro, sin bloques markdown de código.
     result["model_used"] = model_used
     return result
 
-def get_catalog_context(customer_message: str, product_title: Optional[str] = None) -> str:
-    """Dynamically queries the SQLite database for real-time prices, stock, and categories matching customer messages."""
+def normalize_text(text: str) -> str:
+    """Removes accents, lowercase, and normalizes text for robust search."""
+    if not text:
+        return ""
+    text = unicodedata.normalize('NFD', text.lower())
+    text = ''.join(c for c in text if unicodedata.category(c) != 'Mn')
+    return re.sub(r'[^a-z0-9\s]', ' ', text).strip()
+
+PERFUME_PROFILES = {
+    "club_de_nuit": {
+        "gender": "Colección Árabe / Unisex (Aroma imponente con gran carácter)",
+        "notes": "Limón jugoso, piña, abedul ahumado, jazmín, ámbar gris y almizcle",
+        "insp": "La 'Bomba Negra' árabe, inspirado en Armaf Club de Nuit Intense Man y el ADN de Creed Aventus",
+        "target": "unisex",
+    },
+    "sauvage": {
+        "gender": "Hombre (Masculino fresco especiado / Seductor)",
+        "notes": "Bergamota de Calabria, pimienta de Sichuan, lavanda aromática y ambroxan puro",
+        "insp": "Inspirado en Sauvage de Christian Dior",
+        "target": "hombre",
+    },
+    "good_girl": {
+        "gender": "Mujer (Femenino audaz, sensual y misterioso)",
+        "notes": "Almendra, café tostado, nardo, jazmín sambac, cacao puro y haba tonka",
+        "insp": "Inspirado en Good Girl de Carolina Herrera",
+        "target": "mujer",
+    },
+    "invictus": {
+        "gender": "Hombre (Acuático fresco amaderado / Juvenil y triunfal)",
+        "notes": "Notas marinas cristalinas, pomelo amargo, laurel y madera de guayaco",
+        "insp": "Inspirado en Invictus de Paco Rabanne",
+        "target": "hombre",
+    },
+    "one_million": {
+        "gender": "Hombre (Cálido especiado cuero / Fiestero y nocturno)",
+        "notes": "Mandarina roja sanguina, menta, canela picante, cuero ámbar y maderas nobles",
+        "insp": "Inspirado en 1 Million de Paco Rabanne",
+        "target": "hombre",
+    },
+    "212_men": {
+        "gender": "Hombre (Verde amaderado urbano / Sofisticado y pulcro)",
+        "notes": "Hojas verdes cortadas, jengibre picante, sándalo cremoso e incienso",
+        "insp": "Inspirado en 212 Men NYC de Carolina Herrera",
+        "target": "hombre",
+    },
+    "scandal": {
+        "gender": "Hombre (Amaderado oriental gourmand / Seducción adictiva)",
+        "notes": "Salvia esclarea, caramelo dorado tostado, haba tonka y vetiver terroso",
+        "insp": "Inspirado en Scandal Pour Homme de Jean Paul Gaultier",
+        "target": "hombre",
+    },
+    "la_vie_est_belle": {
+        "gender": "Mujer (Floral frutal gourmand / Radiante y dulce)",
+        "notes": "Iris pálido noble, jazmín, praliné acaramelado, vainilla suave y pachulí",
+        "insp": "Inspirado en La Vie Est Belle de Lancôme",
+        "target": "mujer",
+    },
+    "l_interdit": {
+        "gender": "Mujer (Floral blanco amaderado / Sofisticado y atrevido)",
+        "notes": "Nardos opulentos, flor de azahar, jazmín, pachulí terroso y vetiver",
+        "insp": "Inspirado en L'Interdit de Givenchy",
+        "target": "mujer",
+    },
+    "olympea": {
+        "gender": "Mujer (Ámbar floral con acorde único de vainilla salada)",
+        "notes": "Mandarina verde, jazmín de agua, flor de jengibre, vainilla salada y madera de cachemira",
+        "insp": "Inspirado en Olympéa de Paco Rabanne",
+        "target": "mujer",
+    }
+}
+
+def get_perfume_profile(product: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Obtiene el perfil olfativo ya sea por coincidencia en el título o ID."""
+    title = (product.get("title") or "").lower()
+    if "club de nuit" in title or "arabian" in title:
+        return PERFUME_PROFILES.get("club_de_nuit")
+    if "sauvage" in title:
+        return PERFUME_PROFILES.get("sauvage")
+    if "good girl" in title:
+        return PERFUME_PROFILES.get("good_girl")
+    if "invictus" in title:
+        return PERFUME_PROFILES.get("invictus")
+    if "one million" in title or "1 million" in title or "millon" in title:
+        return PERFUME_PROFILES.get("one_million")
+    if "212" in title:
+        return PERFUME_PROFILES.get("212_men")
+    if "scandal" in title:
+        return PERFUME_PROFILES.get("scandal")
+    if "la vie est belle" in title or "vide es bella" in title:
+        return PERFUME_PROFILES.get("la_vie_est_belle")
+    if "interdit" in title:
+        return PERFUME_PROFILES.get("l_interdit")
+    if "olympea" in title or "olimpea" in title:
+        return PERFUME_PROFILES.get("olympea")
+    return None
+
+def get_catalog_context(customer_message: str, product_title: Optional[str] = None, free_shipping_val: float = 80000.0, transfer_discount_pct: float = 10.0) -> str:
+    """Dynamically queries the SQLite database using intelligent fuzzy matching and real-time inventory."""
     try:
         from database import get_connection
         conn = get_connection()
         c = conn.cursor()
 
-        # 1. Si viene con título de producto explícito (ej: botón de la web)
+        # 1. Si viene con título de producto explícito (ej: click desde la web)
         if product_title:
             c.execute(
-                "SELECT title, sale_price, stock, category, shipping_origin, dispatch_time FROM products WHERE active = 1 AND title LIKE ? LIMIT 3",
+                "SELECT id, title, sale_price, stock, category, shipping_origin, dispatch_time FROM products WHERE active = 1 AND title LIKE ? LIMIT 2",
                 (f"%{product_title[:25]}%",)
             )
             rows = c.fetchall()
             if rows:
                 conn.close()
-                return "Producto consultado desde la web:\n" + "\n".join([
-                    f"- {r['title']} | Precio: ${r['sale_price']:,.0f} ARS | Stock: {r['stock']} un. | Despacho: {r['dispatch_time']} ({r['shipping_origin']})"
-                    for r in rows
-                ])
+                res = "PRODUCTO CONSULTADO DESDE LA WEB:\n"
+                for r in rows:
+                    p = dict(r)
+                    disc_price = p['sale_price'] * (1 - transfer_discount_pct / 100.0)
+                    free_ship = p['sale_price'] >= free_shipping_val
+                    extra_perfume = ""
+                    prof = get_perfume_profile(p)
+                    if prof:
+                        extra_perfume = f"  * Género/Perfil: {prof['gender']} | Notas: {prof['notes']} ({prof['insp']})\n"
+                    res += (
+                        f"- {p['title']} (ID: {p['id']})\n"
+                        f"  * Precio web: ${p['sale_price']:,.0f} ARS | Con Transferencia ({transfer_discount_pct:.0f}% OFF): ${disc_price:,.0f} ARS\n"
+                        f"  * Stock: {p['stock']} unidad{'es' if p['stock'] != 1 else ''} ({'¡ÚLTIMA UNIDAD!' if p['stock'] == 1 else 'Disponible'})\n"
+                        f"{extra_perfume}"
+                        f"  * Envío: {'¡ENVÍO 100% GRATIS a todo el país!' if free_ship else 'Envío económico a coordinar'}\n"
+                        f"  * Link directo para comprar: https://ecomarvex.com/?p={p['id']}\n"
+                    )
+                return res
 
-        # 2. Búsqueda por palabras clave del mensaje en la base de datos
-        tokens = [t.strip().lower() for t in re.split(r"\W+", customer_message) if len(t.strip()) >= 3]
-        ignore_words = {"hola", "buenas", "tardes", "noches", "dias", "precio", "cuanto", "sale", "tenes", "tienen", "stock", "envio", "envios", "hacen", "puedo", "comprar", "donde", "estan", "gratis", "costo", "pago", "cuotas", "para", "como", "esta", "este"}
-        search_tokens = [t for t in tokens if t not in ignore_words]
+        # 2. Cargar todos los productos activos para matching fuzzy en memoria (<30 productos, ultrarrápido)
+        c.execute("SELECT id, title, sale_price, stock, category, shipping_origin, dispatch_time FROM products WHERE active = 1")
+        products = [dict(r) for r in c.fetchall()]
+        conn.close()
 
-        matches = []
-        if search_tokens:
-            clause = " OR ".join(["title LIKE ? OR category LIKE ? OR description LIKE ?" for _ in search_tokens[:4]])
-            query = f"SELECT title, sale_price, stock, category, shipping_origin, dispatch_time FROM products WHERE active = 1 AND ({clause}) LIMIT 6"
-            params = []
-            for t in search_tokens[:4]:
-                params.extend([f"%{t}%", f"%{t}%", f"%{t}%"])
-            c.execute(query, params)
-            matches = c.fetchall()
+        if not products:
+            return "Catálogo vacío o en mantenimiento."
 
-        if matches:
-            res = "Productos reales encontrados en la tienda para esta consulta:\n"
-            for r in matches:
-                res += f"- {r['title']} | Precio: ${r['sale_price']:,.0f} ARS | Stock: {r['stock']} un. | Despacho: {r['dispatch_time']} ({r['shipping_origin']})\n"
-            conn.close()
+        q_norm = normalize_text(customer_message)
+
+        q_tokens = [t for t in q_norm.split() if len(t) >= 2]
+        ignore_tokens = {
+            "hola", "buenas", "buenos", "tardes", "dias", "noches", "precio", "cuanto", "sale", 
+            "tenes", "tienen", "stock", "envio", "envios", "hacen", "puedo", "comprar", "donde", 
+            "estan", "gratis", "costo", "pago", "cuotas", "para", "como", "esta", "este", "unos", 
+            "unas", "sobre", "productos", "ecomarvex", "consulta", "queria", "hacer", "una", "por",
+            "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "al", "es", "son", 
+            "en", "con", "que", "me", "te", "se", "hombre", "hombres", "mujer", "mujeres", 
+            "masculino", "femenino", "femenina", "unisex", "varon", "chico", "chica", "novio", "novia"
+        }
+        filtered_tokens = [t for t in q_tokens if t not in ignore_tokens]
+        if not filtered_tokens:
+            filtered_tokens = q_tokens
+
+        scored = []
+        for p in products:
+            p_title_norm = normalize_text(p["title"])
+            p_cat_norm = normalize_text(p["category"])
+            p_full = f"{p_title_norm} {p_cat_norm}"
+            p_tokens = p_full.split()
+
+            # A. Contención directa de tokens
+            contained_count = sum(1 for tok in filtered_tokens if tok in p_full)
+            containment_score = contained_count / len(filtered_tokens) if filtered_tokens else 0
+
+            # B. Similitud token a token (tolerancia a typos como "kamrah" -> "khamrah", "qahua" -> "qahwa")
+            token_similarity_sum = 0
+            for q_tok in filtered_tokens:
+                best_sim = max((difflib.SequenceMatcher(None, q_tok, t_tok).ratio() for t_tok in p_tokens), default=0)
+                token_similarity_sum += best_sim
+            avg_token_sim = token_similarity_sum / len(filtered_tokens) if filtered_tokens else 0
+
+            # C. Similitud global de texto
+            overall_sim = difflib.SequenceMatcher(None, q_norm, p_title_norm).ratio()
+
+            final_score = max(containment_score * 0.9, avg_token_sim * 0.85, overall_sim)
+            if final_score >= 0.55:
+                scored.append((final_score, p))
+
+        scored.sort(key=lambda x: x[0], reverse=True)
+
+        # Si encontramos una coincidencia específica de alta precisión
+        if scored and scored[0][0] >= 0.65:
+            top_score, top_p = scored[0]
+            disc_price = top_p['sale_price'] * (1 - transfer_discount_pct / 100.0)
+            free_ship = top_p['sale_price'] >= free_shipping_val
+            extra_perfume = ""
+            prof = get_perfume_profile(top_p)
+            if prof:
+                extra_perfume = f"  * Género/Perfil: {prof['gender']} | Notas: {prof['notes']} ({prof['insp']})\n"
+            res = "PRODUCTO EXACTO ENCONTRADO EN NUESTRO STOCK:\n"
+            res += (
+                f"- {top_p['title']} (ID: {top_p['id']})\n"
+                f"  * Precio de lista/web: ${top_p['sale_price']:,.0f} ARS\n"
+                f"  * Precio con Transferencia Bancaria ({transfer_discount_pct:.0f}% OFF): ${disc_price:,.0f} ARS\n"
+                f"  * Stock disponible: {top_p['stock']} unidad{'es' if top_p['stock'] != 1 else ''} ({'¡ÚLTIMA UNIDAD DISPONIBLE!' if top_p['stock'] == 1 else 'Disponible'})\n"
+                f"{extra_perfume}"
+                f"  * Envío: {'¡ENVÍO 100% GRATIS a todo el país!' if free_ship else 'Envío accesible por Andreani o Correo Argentino'}\n"
+                f"  * LINK DIRECTO AL PRODUCTO: https://ecomarvex.com/?p={top_p['id']}\n"
+            )
             return res
-        else:
-            # Resumen general de categorías activas para cuando preguntan genéricamente
-            c.execute("SELECT category, count(*) as count, min(sale_price) as min_p FROM products WHERE active = 1 GROUP BY category")
-            cats = c.fetchall()
-            conn.close()
-            if cats:
-                return "Categorías y rubros activos actualmente en EcoMarvex:\n" + "\n".join([
-                    f"- {r['category']} (desde ${r['min_p']:,.0f} ARS)" for r in cats
-                ])
-            return ""
+
+        # 2.1 Búsqueda temática por GÉNERO o COLECCIÓN (Hombre / Mujer / Árabe / Unisex)
+        wants_men = any(w in q_norm for w in ["hombre", "hombres", "masculino", "varon", "varones", "novio", "marido", "papa", "padre"])
+        wants_women = any(w in q_norm for w in ["mujer", "mujeres", "femenino", "femenina", "chica", "novia", "esposa", "mama", "madre"])
+        wants_arabe = any(w in q_norm for w in ["arabe", "arabes", "oriental", "orientales", "dubai", "club de nuit", "bomba negra"])
+        wants_unisex = any(w in q_norm for w in ["unisex", "ambos", "pareja", "compartir"])
+
+        if wants_men or wants_women or wants_arabe or wants_unisex:
+            matching_perfumes = []
+            for p in products:
+                prof = get_perfume_profile(p)
+                if prof:
+                    if wants_arabe and ("arabe" in p['category'].lower() or "club de nuit" in p['title'].lower()):
+                        matching_perfumes.append((p, prof))
+                    elif wants_men and prof['target'] in ["hombre", "unisex"]:
+                        matching_perfumes.append((p, prof))
+                    elif wants_women and prof['target'] in ["mujer", "unisex"]:
+                        matching_perfumes.append((p, prof))
+                    elif wants_unisex and prof['target'] == "unisex":
+                        matching_perfumes.append((p, prof))
+
+            if matching_perfumes:
+                tag = "COLECCIÓN ÁRABE" if wants_arabe else ("HOMBRE" if wants_men else ("MUJER" if wants_women else "UNISEX"))
+                res = f"OPCIONES DE PERFUMERÍA RECOMENDADAS PARA {tag} EN STOCK:\n"
+                for p, prof in matching_perfumes[:4]:
+                    disc_price = p['sale_price'] * (1 - transfer_discount_pct / 100.0)
+                    free_ship = p['sale_price'] >= free_shipping_val
+                    ship_txt = "Envío Gratis" if free_ship else "Envío accesible"
+                    res += (
+                        f"- {p['title']} (ID: {p['id']})\n"
+                        f"  * Perfil: {prof['gender']} | Notas: {prof['notes']}\n"
+                        f"  * Precio: ${p['sale_price']:,.0f} ARS (${disc_price:,.0f} transf.) | Stock: {p['stock']} un. ({ship_txt})\n"
+                        f"  * Link directo: https://ecomarvex.com/?p={p['id']}\n"
+                    )
+                return res
+            
+            # Caso 2: Coincidencias múltiples o búsqueda de categoría (ej: "perfumes arabes")
+            res = "PRODUCTOS COINCIDENTES EN STOCK:\n"
+            for _, p in scored[:4]:
+                disc_price = p['sale_price'] * (1 - transfer_discount_pct / 100.0)
+                free_ship = p['sale_price'] >= free_shipping_val
+                ship_txt = "Envío Gratis" if free_ship else "Envío a convenir"
+                perf_tag = ""
+                prof = get_perfume_profile(p)
+                if prof:
+                    perf_tag = f" [{prof['gender'].split('(')[0].strip()}]"
+                res += f"- {p['title']}{perf_tag} | Precio: ${p['sale_price']:,.0f} ARS (Stock: {p['stock']} un., {ship_txt}) -> Link: https://ecomarvex.com/?p={p['id']}\n"
+            return res
+
+        # Si preguntó por algo genérico sin tokens específicos
+        if any(w in q_norm for w in ["catalogo", "que venden", "productos", "tienda", "opciones", "rubros"]):
+            cats = {}
+            for p in products:
+                cat = p["category"]
+                cats[cat] = cats.get(cat, 0) + 1
+            res = "RUBROS DISPONIBLES EN ECOMARVEX (ecomarvex.com):\n"
+            for cat, count in cats.items():
+                res += f"- {cat} ({count} productos disponibles)\n"
+            return res
+
+        return "No se encontraron coincidencias para este producto exacto en el stock activo. Indica con amabilidad que no disponemos de ese artículo en este momento o consulta si busca alguna alternativa."
     except Exception as e:
         logger.warning(f"Error extrayendo contexto de catálogo para WhatsApp: {e}")
         return ""
 
-def generate_whatsapp_reply(customer_message: str, product_title: Optional[str], settings: Dict[str, Any]) -> Dict[str, Any]:
-    """Drafts an Argentine, friendly, and persuasive WhatsApp reply ONLY for legitimate store customers.
-    Detects personal/family messages and outputs IGNORAR to protect the seller's personal life.
-    Armed with real-time catalog prices, stock, shipping thresholds, and bank details."""
+# Lista de términos y triggers inequívocos de la tienda, fragancias, web y anuncios
+STORE_INBOUND_KEYWORDS = [
+    # Marca y canales web/redes
+    "ecomarvex", "eco marvex", "tienda", "web", "pagina", "página", "sitio", "catalogo", "catálogo",
+    # Colección y Fragancias
+    "perfume", "perfumes", "fragancia", "fragancias", "aroma", "aromas", "edp", "eau de parfum",
+    "sauvage", "club de nuit", "good girl", "invictus", "one million", "1 million", "millon",
+    "212", "scandal", "la vie est belle", "interdit", "olympea", "olimpea",
+    "arabe", "árabe", "arabes", "árabes", "oriental", "bomba negra", "contratipo", "equivalencia",
+    "semilla", "semillas", "calendula", "alcaucil", "antiguedad", "antigüedad", "sifon", "sifón",
+    # Intención de compra / pedidos / transacciones
+    "comprar", "precio", "cuanto sale", "cuánto sale", "cuanto cuesta", "cuánto cuesta",
+    "stock", "disponible", "disponibles", "envio", "envíos", "envío", "gratis", "flete",
+    "transferencia", "alias", "cbu", "mercadopago", "mercado pago", "descuento", "10%",
+    "orden", "pedido", "comprobante", "pago", "abonar", "retiro", "juntada", "encuentro", "reunion",
+    # Redes y Anuncios
+    "anuncio", "publicacion", "publicación", "video", "reel", "reels", "tiktok", "estado", "historia", "vi el", "vi tu", "vengo de"
+]
+
+def is_store_related_message(text: str) -> bool:
+    """Detecta si el mensaje proviene de la tienda web, de un anuncio o consulta por productos del catálogo."""
+    t = normalize_text(text)
+    return any(k in t for k in STORE_INBOUND_KEYWORDS)
+
+def should_ignore_message(text: str) -> Tuple[bool, str]:
+    """Instant rule-based filter to prevent bot answering family reels, confused queries, and non-store topics."""
+    t = text.strip().lower()
+    
+    # 1. Signos de puntuación sueltos o confusión ("?", "quien sos", etc.)
+    if t in {"?", "??", "???", "¿?", "eh?", "eh", "que?", "que", "¿que?", "quien sos", "quien sos?", "¿quien sos?", "te equivocaste", "te confundiste"}:
+        return True, "confused_or_punctuation"
+        
+    # 2. Enlaces a redes sociales externas (Instagram, TikTok, Reels, YouTube) sin mención explícita a la tienda
+    has_social_link = any(domain in t for domain in ["instagram.com", "tiktok.com", "facebook.com", "fb.watch", "youtu.be", "youtube.com/shorts", "twitter.com", "x.com"])
+    if has_social_link:
+        if not is_store_related_message(t):
+            return True, "external_social_share"
+            
+    # 3. Temas totalmente ajenos / animales / agro / inmuebles / familia / proveedores
+    out_of_scope_words = ["gallina", "gallinas", "pollo", "pollos", "tractor", "campo", "inmueble", "departamento", "auto", "camioneta", "moto", "alquiler", "asado", "partido", "futbol", "nenas", "colegio", "mama", "papa", "abuela", "nonna"]
+    if any(re.search(r'\b' + re.escape(w) + r'\b', t) for w in out_of_scope_words):
+        return True, "out_of_scope_topic"
+        
+    # 4. Valores absurdos que no pertenecen al catálogo (+1 millón de pesos: $1.800.000, $4.800.000)
+    if re.search(r'(\$?\s?[1-9]\d{0,2}(\.\d{3}){2,})', t) or "millon" in t or "millones" in t:
+        if "one million" not in t and "1 million" not in t:
+            return True, "price_above_catalog_limit"
+        
+    return False, ""
+
+def generate_whatsapp_reply(
+    customer_message: str, 
+    product_title: Optional[str], 
+    settings: Dict[str, Any],
+    sender_jid: Optional[str] = None,
+    history: Optional[List[Dict[str, Any]]] = None
+) -> Dict[str, Any]:
+    """Drafts an authentic, human Argentine WhatsApp reply like a top-tier retail salesperson.
+    Maintains conversation memory, respects night hours with daytime followup notice,
+    and closes sales with direct product links without robotic boilerplate spam."""
+    
+    # FILTRO DE ENTRADA EXCLUSIVO: Si es un contacto NUEVO (sin historial comercial previo)
+    # y el mensaje no contiene ningún término de la tienda/anuncios/perfumes, IGNORAR SILENCIOSAMENTE.
+    # Esto protege contra proveedores, amigos, familiares y contactos personales de Tomás.
+    is_first_contact = not history or len(history) == 0
+    if is_first_contact and not is_store_related_message(customer_message) and not product_title:
+        logger.info(f"WhatsApp mensaje de nuevo contacto {sender_jid} IGNORADO (no es lead de la tienda/redes): '{customer_message[:60]}'")
+        return {"reply": None, "ignored": True, "reason": "not_store_inbound_lead", "model_used": "inbound_lead_gate"}
+
+    # Pre-filtrado estricto contra mensajes familiares, reels ajenos o signos sueltos
+    should_ignore, ignore_reason = should_ignore_message(customer_message)
+    if should_ignore:
+        return {"reply": None, "ignored": True, "reason": ignore_reason, "model_used": "pre_filter"}
+
     store_name = settings.get("store_name", "EcoMarvex")
     bank_alias = settings.get("bank_alias", "vida.rucula")
     bank_cbu = settings.get("bank_cbu", "0000003100017567089887")
@@ -180,8 +464,11 @@ def generate_whatsapp_reply(customer_message: str, product_title: Optional[str],
     bank_name = settings.get("bank_name", "Mercado Pago")
     
     try:
-        free_shipping_val = float(settings.get("free_shipping_min") or 80000)
+        free_shipping_val = float(settings.get("free_shipping_min") or 70000)
     except Exception:
+        free_shipping_val = 70000.0
+    if free_shipping_val <= 0:
+        free_shipping_val = 70000.0
         free_shipping_val = 80000.0
     if free_shipping_val <= 0:
         free_shipping_val = 80000.0
@@ -191,46 +478,90 @@ def generate_whatsapp_reply(customer_message: str, product_title: Optional[str],
     except Exception:
         transfer_discount_pct = 10.0
 
-    shipping_policy = settings.get("shipping_policy_text", "Envíos directos a todo el país por Andreani o Correo Argentino con código de seguimiento")
-    catalog_context = get_catalog_context(customer_message, product_title)
+    # Hora actual en Argentina (UTC-3)
+    art_time = datetime.now(timezone(timedelta(hours=-3)))
+    is_night = art_time.hour >= 21 or art_time.hour < 9
+
+    # Analizar memoria conversacional del historial
+    already_greeted = False
+    already_notified_night = False
+    history_formatted = ""
+
+    if history and len(history) > 0:
+        history_formatted = "HISTORIAL RECIENTE DE ESTE CHAT:\n"
+        for item in history[-6:]:
+            role_label = "Cliente" if item.get("role") == "user" else "Vendedor EcoMarvex"
+            msg_content = item.get("message", "").strip()
+            history_formatted += f"[{role_label}]: {msg_content}\n"
+            
+            if item.get("role") == "assistant":
+                msg_lower = msg_content.lower()
+                if any(g in msg_lower for g in ["hola", "buen dia", "buenas", "que bueno que te comuniques"]):
+                    already_greeted = True
+                if any(w in msg_lower for w in ["mañana", "horario comercial", "arranca el deposito", "equipo te reconfirma"]):
+                    already_notified_night = True
+
+    catalog_context = get_catalog_context(customer_message, product_title, free_shipping_val, transfer_discount_pct)
+
+    # Instrucciones de horario nocturno / horario comercial
+    if is_night:
+        if not already_notified_night:
+            night_instruction = f"""
+HORARIO ACTUAL: {art_time.strftime('%H:%M')} hs (Horario nocturno / fuera de depósito).
+PAUTA DE ATENCIÓN NOCTURNA:
+- Bríndale toda la información precisa (precio, stock y link) para que si el cliente desea comprarlo ahora mismo en la web con tarjeta o envío gratis, pueda hacerlo de inmediato.
+- Al final de la respuesta, añade con total naturalidad y tono humano (NUNCA como aviso robótico):
+  "Te paso los datos para que no te lo ganen. Igual mañana a la mañana cuando arranca el depósito Tomás o uno de los chicos te reconfirma todo por acá."
+- IMPORTANTE: Esto solo se dice una vez en la conversación.
+"""
+        else:
+            night_instruction = f"""
+HORARIO ACTUAL: {art_time.strftime('%H:%M')} hs.
+PAUTA NOCTURNA: Ya le avisaste en un mensaje anterior que mañana el equipo reconfirma todo. ¡NO LO VUELVAS A REPETIR!
+"""
+    else:
+        night_instruction = f"""
+HORARIO ACTUAL: {art_time.strftime('%H:%M')} hs (Horario comercial activo).
+- Atiende de forma directa, cálida y eficiente como el vendedor oficial de la tienda.
+"""
 
     prompt = f"""
-Eres el asistente virtual oficial de atención al cliente de la tienda online argentina "{store_name}" (ecomarvex.com).
-Tu trabajo es atender con calidez, exactitud y tono argentino ÚNICAMENTE consultas comerciales de clientes de la tienda.
-El dueño del teléfono usa este mismo número para su vida personal (familia, amigos, conocidos).
+Eres un vendedor real, cálido y profesional de la tienda online argentina "{store_name}" (ecomarvex.com).
+Atiendes clientes exclusivamente por WhatsApp con el objetivo de brindar asesoramiento impecable y concretar ventas.
+El dueño del número también usa este teléfono para su vida personal (familia, amigos).
 
-Un usuario te escribió este mensaje por WhatsApp:
+MENSAJE ENTRANTE DEL CLIENTE:
 "{customer_message}"
 
 {f'Producto consultado desde la web: {product_title}' if product_title else ''}
 
-INFORMACIÓN COMERCIAL, LOGÍSTICA Y POLÍTICAS ACTUALIZADAS:
-- ENVÍO GRATIS: Promoción activa de ¡ENVÍO GRATIS A TODO EL PAÍS! en carritos o compras que alcancen o superen los ${free_shipping_val:,.0f} ARS. Si la compra es menor, el envío se calcula a costo muy accesible según el código postal por Andreani o Correo Argentino.
-- LOGÍSTICA Y DESPACHOS: Despachamos en 24-48 hs hábiles directamente desde los centros de distribución oficiales de cada fabricante (CABA / GBA) con embalaje seguro y código de seguimiento online.
-- MEDIOS DE PAGO Y DESCUENTOS:
-  1. Transferencia Bancaria Directa: ¡{transfer_discount_pct:.0f}% DE DESCUENTO INMEDIATO ({transfer_discount_pct:.0f}% OFF)! Alias: {bank_alias} | CBU: {bank_cbu} (Titular: {bank_holder}, {bank_name}). Menciona siempre este 10% OFF si el cliente pregunta por medios de pago, transferencias o descuentos.
-  2. Tarjetas de crédito/débito y cuotas a través de la web con Mercado Pago.
-- COMPRA ONLINE: Todo el catálogo se puede comprar directamente en https://ecomarvex.com con carrito inteligente y cálculo automático.
+{history_formatted if history_formatted else 'Nueva conversación (primer contacto).'}
 
-CATÁLOGO EN TIEMPO REAL (BASE DE DATOS EN VIVO):
-{catalog_context if catalog_context else 'Catálogo multirubro: Veladores de diseño 3D, Perfumes Árabes importados, Cuidado personal, Indumentaria deportiva y Calzado.'}
+INFORMACIÓN COMERCIAL DE REFERENCIA (INTERNA):
+- Envío Gratis: Bonificado llevando 3 o más perfumes (o en compras desde $70.000 ARS a todo el país).
+- Para 1 o 2 perfumes: Envío accesible a convenir según zona (por Andreani o Correo Argentino) o Retiro en Mano / Juntada entre amigos Sin Cargo.
+- Descuento Transferencia: {transfer_discount_pct:.0f}% OFF inmediato. Alias: {bank_alias} | CBU: {bank_cbu} (Titular: {bank_holder}, {bank_name}).
+- Web Oficial: https://ecomarvex.com
 
-INSTRUCCIÓN DE FILTRADO DE SEGURIDAD (CRÍTICA):
-1. Analiza cuidadosamente la intención del mensaje:
-   - ¿Es una consulta comercial de compra, catálogo, productos, precios, stock, envíos, formas de pago (CBU, alias, Mercado Pago) o pedidos (#ECO-...) de la tienda?
-   - ¿O es un mensaje personal, familiar, cotidiano, informal de amigos o ajeno a la tienda (ej: "hola pa", "a qué hora venís", "¿viste el partido?", "¿compraste el pan?", "llamame", "te paso las fotos", saludos casuales, temas de trabajo ajenos)?
+DATOS EN VIVO DEL CATÁLOGO PARA ESTA CONSULTA:
+{catalog_context}
 
-2. SI EL MENSAJE ES PERSONAL, FAMILIAR, CASUAL O NO TIENE NINGUNA RELACIÓN CON UNA COMPRA EN ECOMARVEX:
-   Debes responder ÚNICAMENTE con la palabra: IGNORAR
-   (Sin saludos, sin explicaciones, sin comillas, exactamente la palabra: IGNORAR)
+{night_instruction}
 
-3. SI Y SOLO SI ES UNA CONSULTA COMERCIAL O UN CLIENTE DE LA TIENDA:
-   - Responde cordialmente con tono argentino (usa voseo natural: "Hola! Sí, tenemos disponible...", "Te comento...", "Podés comprarlo...", etc.).
-   - Brinda los precios y stock exactos basados en el catálogo en tiempo real si aplican.
-   - Si consultan por medios de pago o descuentos, destaca que pagando con Transferencia Bancaria Directa tienen un {transfer_discount_pct:.0f}% OFF inmediato.
-   - Si consultan por envíos o si el producto vale cerca de ${free_shipping_val:,.0f}, recuérdale con entusiasmo que superando los ${free_shipping_val:,.0f} ARS el envío es 100% GRATIS a todo el país.
-   - Mantén la respuesta breve (máximo 2-3 párrafos cortos) con emojis adecuados para WhatsApp.
-   - Devuelve solo el texto del mensaje listo para enviar al cliente.
+FILTRO DE SEGURIDAD (CRÍTICO):
+- Si el mensaje es personal, familiar, de amigos, de proveedores o totalmente ajeno a una compra en EcoMarvex (ej: "hola pa", "a qué hora comemos", "¿viste el partido?", "te llegaron las cajas", "te paso la lista", llamadas casuales, etc.):
+  Responde ÚNICAMENTE la palabra: IGNORAR
+
+REGLAS ESTRICTAS DE REDACCIÓN (HUMANO, VENDEDOR Y CERO ROBOT):
+1. CERO CHOCLOS PUBLICITARIOS: Está TERMINANTEMENTE PROHIBIDO pegar en cada mensaje párrafos prefabricados con el CBU, Alias o textos de fletes.
+2. {'YA LO SALUDASTE: En el historial ya hubo un saludo previo. ¡NO VUELVAS A DECIR "Hola!", "¡Hola! ¿Cómo andás?", ve directo a responder su consulta.' if already_greeted else 'Saluda cálidamente con tono argentino ("¡Hola! ¿Cómo estás?", "¡Buenas! Sí...") y responde de inmediato.'}
+3. EXACTITUD DE PRECIOS: Si pregunta por un producto específico, dale el precio EXACTO que figura en los DATOS EN VIVO. NUNCA inventes precios.
+4. ENLACE DIRECTO: Si se habla de un producto específico, pásale el enlace directo (ej: https://ecomarvex.com/?p=XX) para que pueda verlo y comprarlo con un click.
+5. DATOS BANCARIOS (CBU/ALIAS): SOLO pásalos si el cliente pregunta expresamente *"cómo te pago"*, *"pásame el CBU"*, *"quiero transferir"* o confirma que se lo reserve.
+6. CIERRE DE VENTA: Remata siempre con una pregunta natural para ayudarlo a definir (ej: "¿Te gustaría que te lo reserve?", "¿Querés que te pase los datos para transferir o preferís con tarjeta en la web?").
+7. EXTENSIÓN: Máximo 2 a 4 líneas cortas. Natural, sin sonar a bot corporativo.
+
+Devuelve únicamente el texto del mensaje listo para enviar al cliente.
 """
     reply, model_used = execute_gemini_cascade(prompt, settings, is_json=False)
     cleaned = (reply or "").strip()

@@ -58,23 +58,23 @@
       </div>
       <nav class="sidebar-nav">
         <button class="nav-item active" onclick="switchTab('dashboard')">
-          <i class="fa-solid fa-chart-line"></i> Dashboard
-        </button>
-        <button class="nav-item" onclick="switchTab('orders')">
-          <i class="fa-solid fa-boxes-stacked"></i> Pedidos
-          <span id="badgePendingOrders" class="nav-badge">0</span>
+          <i class="fa-solid fa-chart-line"></i> Resumen General
         </button>
         <button class="nav-item" onclick="switchTab('products')">
-          <i class="fa-solid fa-tags"></i> Productos & Costos
+          <i class="fa-solid fa-boxes-stacked"></i> Catálogo & Stock Real
+        </button>
+        <button class="nav-item" onclick="switchTab('orders')">
+          <i class="fa-solid fa-receipt"></i> Pedidos & Transferencias
+          <span id="badgePendingOrders" class="nav-badge">0</span>
         </button>
         <button class="nav-item" onclick="switchTab('ai_assistant')">
-          <i class="fa-solid fa-wand-magic-sparkles" style="color:#a855f7;"></i> Asistente & Marketing IA
-        </button>
-        <button class="nav-item" onclick="switchTab('dropsheable')">
-          <i class="fa-solid fa-boxes-packing" style="color:#0ea5e9;"></i> Dropsheable Hub
+          <i class="fa-solid fa-wand-magic-sparkles" style="color:#a855f7;"></i> Creador de Anuncios IA
         </button>
         <button class="nav-item" onclick="switchTab('settings')">
-          <i class="fa-solid fa-sliders"></i> Configuración & Pagos
+          <i class="fa-solid fa-gear"></i> Datos de Pago & Tienda
+        </button>
+        <button class="nav-item" onclick="switchTab('dropsheable')" style="opacity:0.6; font-size:0.85rem;">
+          <i class="fa-solid fa-boxes-packing"></i> Mayoristas (Opcional)
         </button>
       </nav>
       <div class="sidebar-footer">
@@ -135,12 +135,29 @@
         </div>
       </section>
 
-      <!-- TAB: PEDIDOS -->
+      <!-- TAB: PEDIDOS Y CARRITOS ABANDONADOS -->
       <section id="tabOrders" class="tab-pane">
-        <div class="section-header">
-          <h2>Gestión de Pedidos</h2>
+        <div class="section-header" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h2>Gestión de Pedidos & Carritos</h2>
+            <p style="color:#64748b; font-size:0.85rem; margin-top:2px;">Distingue al instante entre ventas pagadas para despachar y carritos abandonados para recuperar.</p>
+          </div>
           <button class="btn-secondary" onclick="loadOrders()"><i class="fa-solid fa-rotate"></i> Actualizar</button>
         </div>
+
+        <!-- Barra de Filtros: Todos / Pagados / Carritos Abandonados -->
+        <div class="orders-filter-bar" style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap;">
+          <button id="filterBtnAll" class="btn-filter-pill active" onclick="setOrdersFilter('all')">
+            <i class="fa-solid fa-list"></i> Todos (<span id="countAllOrders">0</span>)
+          </button>
+          <button id="filterBtnPaid" class="btn-filter-pill" onclick="setOrdersFilter('paid')" style="border-left: 3px solid #10b981;">
+            <i class="fa-solid fa-circle-check text-green"></i> Pagados / Confirmados (<span id="countPaidOrders">0</span>)
+          </button>
+          <button id="filterBtnAbandoned" class="btn-filter-pill" onclick="setOrdersFilter('abandoned')" style="border-left: 3px solid #f59e0b;">
+            <i class="fa-solid fa-clock text-amber" style="color:#f59e0b;"></i> Carritos Abandonados (<span id="countAbandonedOrders">0</span>)
+          </button>
+        </div>
+
         <div class="table-card">
           <table class="data-table">
             <thead>
@@ -150,8 +167,8 @@
                 <th>Cliente & Contacto</th>
                 <th>Productos</th>
                 <th>Total</th>
-                <th>Ganancia</th>
-                <th>Estado Pedido</th>
+                <th>Estado de Pago</th>
+                <th>Estado Despacho</th>
                 <th>Seguimiento</th>
                 <th>Acción</th>
               </tr>
@@ -166,8 +183,11 @@
       <!-- TAB: PRODUCTOS -->
       <section id="tabProducts" class="tab-pane">
         <div class="section-header">
-          <h2>Catálogo de Productos & Margen Dropshipping</h2>
-          <button class="btn-primary" onclick="openProductModal()"><i class="fa-solid fa-plus"></i> Nuevo Producto</button>
+          <div>
+            <h2>Catálogo de Stock Real</h2>
+            <p style="color:#64748b; font-size:0.9rem; margin-top:2px;">Stock propio en mano con 10% OFF por transferencia bancaria.</p>
+          </div>
+          <button class="btn-primary" onclick="openProductModal()"><i class="fa-solid fa-camera"></i> + Cargar Producto</button>
         </div>
 
         <div class="table-card">
@@ -175,11 +195,9 @@
             <thead>
               <tr>
                 <th>Foto</th>
-                <th>Título</th>
-                <th>Categoría</th>
-                <th>Costo Proveedor</th>
-                <th>Precio Venta</th>
-                <th>Ganancia / Ud</th>
+                <th>Producto & Categoría</th>
+                <th>Precio Web</th>
+                <th>Con Transf. (10% OFF)</th>
                 <th>Stock</th>
                 <th>Acciones</th>
               </tr>
@@ -580,22 +598,22 @@
         <i class="fa-solid fa-chart-line"></i>
         <span>Inicio</span>
       </button>
-      <button class="mob-nav-btn" data-mob-tab="orders" onclick="switchTab('orders')">
+      <button class="mob-nav-btn" data-mob-tab="products" onclick="switchTab('products')">
         <i class="fa-solid fa-boxes-stacked"></i>
+        <span>Stock</span>
+      </button>
+      <button class="mob-nav-btn" onclick="openProductModal()" style="color:#4f46e5; font-weight:700;">
+        <i class="fa-solid fa-camera" style="font-size:1.35rem; color:#4f46e5;"></i>
+        <span>+ Cargar</span>
+      </button>
+      <button class="mob-nav-btn" data-mob-tab="orders" onclick="switchTab('orders')">
+        <i class="fa-solid fa-receipt"></i>
         <span id="mobBadgePendingOrders" class="mob-nav-badge" style="display:none;">0</span>
         <span>Pedidos</span>
       </button>
-      <button class="mob-nav-btn" data-mob-tab="products" onclick="switchTab('products')">
-        <i class="fa-solid fa-tags"></i>
-        <span>Productos</span>
-      </button>
-      <button class="mob-nav-btn" data-mob-tab="dropsheable" onclick="switchTab('dropsheable')">
-        <i class="fa-solid fa-boxes-packing"></i>
-        <span>Mayoristas</span>
-      </button>
-      <button class="mob-nav-btn" onclick="toggleAdminSidebar()">
-        <i class="fa-solid fa-ellipsis"></i>
-        <span>Más</span>
+      <button class="mob-nav-btn" data-mob-tab="settings" onclick="switchTab('settings')">
+        <i class="fa-solid fa-gear"></i>
+        <span>Ajustes</span>
       </button>
     </nav>
   </div>
@@ -646,96 +664,121 @@
 
   <!-- Modal Producto (Crear / Editar) -->
   <div id="productModal" class="modal-overlay">
-    <div class="modal-content">
+    <div class="modal-content" style="max-width: 600px;">
       <div class="modal-header">
-        <h3 id="productModalTitle">Nuevo Producto</h3>
+        <h3 id="productModalTitle">Cargar Producto</h3>
         <button class="close-modal-btn" onclick="closeProductModal()"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
       <form id="productForm" onsubmit="saveProduct(event)">
         <input type="hidden" id="prodEditId">
         
+        <!-- Foto directa desde el celular o galería -->
+        <div class="form-group" style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:12px; padding:16px; text-align:center;">
+          <label style="font-weight:700; margin-bottom:8px; display:block; color:#1e293b;">
+            <i class="fa-solid fa-camera"></i> Foto del Producto (Cámara o Galería)
+          </label>
+          <input type="file" id="prodImageFile" accept="image/*" capture="environment" style="display:none;" onchange="handleImageFileUpload(event)">
+          <button type="button" class="btn-primary" onclick="document.getElementById('prodImageFile').click()" style="background:#4f46e5; width:100%; padding:14px; font-size:1rem; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; gap:8px;">
+            <i class="fa-solid fa-camera" style="font-size:1.25rem;"></i> Sacar Foto con el Celu / Elegir de Galería
+          </button>
+          
+          <div id="uploadStatusText" style="display:none; margin-top:8px; font-size:0.9rem; font-weight:600; color:#4f46e5;">
+            <i class="fa-solid fa-circle-notch fa-spin"></i> Subiendo imagen optimizada...
+          </div>
+
+          <div id="imagePreviewBox" style="margin-top:10px; display:flex; align-items:center; justify-content:center; gap:12px;">
+            <img id="imgPreviewThumb" src="" alt="Vista previa" style="width:90px; height:90px; object-fit:cover; background:#fff; border-radius:8px; border:2px solid #e2e8f0; display:none; box-shadow:0 2px 6px rgba(0,0,0,0.08);">
+            <div id="imgPreviewText" style="font-size:0.85rem; color:#64748b; line-height:1.4; text-align:left;">
+              Tocá el botón para tomar una foto directa del producto o seleccionarla de tu galería.
+            </div>
+          </div>
+
+          <input type="hidden" id="prodImageUrl">
+          
+          <details style="margin-top:10px; font-size:0.8rem; color:#64748b; text-align:left;">
+            <summary style="cursor:pointer; color:#475569;">¿Querés ingresar una URL web de imagen?</summary>
+            <input type="url" id="prodImageUrlManual" placeholder="https://ejemplo.com/foto.jpg" style="margin-top:6px; width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px;" oninput="document.getElementById('prodImageUrl').value=this.value; updateImagePreview(this.value);">
+          </details>
+        </div>
+
         <div class="form-group">
-          <label>Título del Producto *</label>
-          <input type="text" id="prodTitle" required placeholder="Ej: Smartwatch Deportivo Ultra Fit">
+          <label>Título o Nombre del Producto *</label>
+          <input type="text" id="prodTitle" required placeholder="Ej: Perfume Identity Sauvage 50ml / Sifón Antiguo / Semillas...">
         </div>
 
         <div class="form-row">
           <div class="form-group">
             <label>Categoría</label>
-            <input type="text" id="prodCategory" placeholder="Ej: Tecnología, Hogar, Moda">
+            <input type="text" id="prodCategory" list="categoriesSuggestions" placeholder="Elegí o escribí..." value="Perfumería Masculina">
+            <datalist id="categoriesSuggestions">
+              <option value="Perfumería Masculina">
+              <option value="Perfumería Femenina">
+              <option value="Colección Árabe / Unisex">
+              <option value="Antigüedades & Usados">
+              <option value="Semillas & Huerta">
+              <option value="Hogar & Decoración">
+            </datalist>
           </div>
           <div class="form-group">
             <label>Stock Disponible</label>
-            <input type="number" id="prodStock" value="10" min="0">
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>URL de la Imagen</label>
-          <input type="url" id="prodImageUrl" placeholder="https://ejemplo.com/foto.jpg">
-        </div>
-
-        <div class="form-group">
-          <label>Descripción</label>
-          <textarea id="prodDescription" rows="3" placeholder="Detalles, características principales y especificaciones..."></textarea>
-        </div>
-
-        <!-- Calculadora de Margen de Dropshipping -->
-        <div class="profit-calculator-box">
-          <h4><i class="fa-solid fa-calculator"></i> Calculadora de Margen Dropshipping</h4>
-          <div class="form-row">
-            <div class="form-group">
-              <label>Costo Proveedor Dropsheable ($) *</label>
-              <input type="number" id="prodCostPrice" step="100" value="0" oninput="calcProfit()" required>
-            </div>
-            <div class="form-group">
-              <label>Precio de Venta al Público ($) *</label>
-              <input type="number" id="prodSalePrice" step="100" value="0" oninput="calcProfit()" required>
-            </div>
-            <div class="form-group">
-              <label>Precio Tachado / Oferta ($)</label>
-              <input type="number" id="prodDiscountPrice" step="100" value="0">
-            </div>
-          </div>
-
-          <div class="profit-result-banner">
-            <div>Ganancia por unidad: <strong id="calcProfitAmount" class="text-green">$0</strong></div>
-            <div>Margen de beneficio: <strong id="calcProfitMargin" class="text-green">0%</strong></div>
+            <input type="number" id="prodStock" value="1" min="0" placeholder="1">
           </div>
         </div>
 
         <div class="form-row">
           <div class="form-group">
-            <label>SKU Dropsheable (Código de referencia)</label>
-            <input type="text" id="prodSupplierSku" placeholder="Ej: DROP-1234">
+            <label>Precio de Venta al Público ($) *</label>
+            <input type="number" id="prodSalePrice" step="100" placeholder="Ej: 21900" oninput="calcProfit()" required>
           </div>
           <div class="form-group">
-            <label>Enlace al Proveedor (Dropsheable)</label>
-            <input type="url" id="prodSupplierUrl" placeholder="https://dropsheable.com/producto/1234">
+            <label>Precio de Lista / Tachado ($) (Opcional)</label>
+            <input type="number" id="prodDiscountPrice" step="100" placeholder="Ej: 24900" value="0">
           </div>
         </div>
 
-        <div class="form-row">
-          <div class="form-group">
-            <label>Nombre del Proveedor (Dropsheable)</label>
-            <input type="text" id="prodSupplierName" placeholder="Ej: Mayorista Central GBA" value="Dropsheable Mayorista">
-          </div>
-          <div class="form-group">
-            <label>Zona Logística / Depósito</label>
-            <select id="prodShippingOrigin">
-              <option value="CABA / GBA">CABA / Gran Buenos Aires</option>
-              <option value="Córdoba">Córdoba Capital</option>
-              <option value="Rosario / Santa Fe">Rosario / Santa Fe</option>
-              <option value="Mendoza">Mendoza</option>
-              <option value="Otra Zona">Otra Zona</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Tiempo de Despacho</label>
-            <input type="text" id="prodDispatchTime" value="24-48 hs hábiles">
-          </div>
+        <div id="transferPromoHint" style="background:#f0fdf4; border:1px solid #bbf7d0; color:#166534; padding:8px 12px; border-radius:6px; font-size:0.85rem; margin-bottom:12px;">
+          <i class="fa-solid fa-bolt"></i> En la web se aplicará automáticamente el <strong>10% OFF</strong> por transferencia bancaria directa.
         </div>
+
+        <div class="form-group">
+          <label>Descripción del Producto</label>
+          <textarea id="prodDescription" rows="3" placeholder="Detalles de la fragancia, notas olfativas o estado del artículo..."></textarea>
+        </div>
+
+        <!-- Opciones adicionales colapsables para no complicar el formulario -->
+        <details class="advanced-box" style="margin-bottom:14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px;">
+          <summary style="cursor:pointer; font-weight:600; color:#475569; font-size:0.9rem;">
+            <i class="fa-solid fa-sliders"></i> Opciones Opcionales (Costo propio, proveedor, despacho)
+          </summary>
+          <div style="margin-top:10px;">
+            <div class="form-row">
+              <div class="form-group">
+                <label>Costo de Compra / Proveedor ($)</label>
+                <input type="number" id="prodCostPrice" step="100" value="0" oninput="calcProfit()">
+              </div>
+              <div class="form-group">
+                <label>Nombre del Proveedor</label>
+                <input type="text" id="prodSupplierName" value="EcoMarvex (Stock Propio)">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Ubicación / Despacho</label>
+                <input type="text" id="prodShippingOrigin" value="Buenos Aires (Stock Inmediato)">
+              </div>
+              <div class="form-group">
+                <label>Tiempo de Despacho</label>
+                <input type="text" id="prodDispatchTime" value="Despacho en 24 hs">
+              </div>
+            </div>
+            <input type="hidden" id="prodSupplierSku" value="">
+            <input type="hidden" id="prodSupplierUrl" value="">
+            <div class="profit-result-banner" style="margin-top:8px;">
+              <div>Margen estimado: <strong id="calcProfitAmount" class="text-green">$0</strong> (<span id="calcProfitMargin">0%</span>)</div>
+            </div>
+          </div>
+        </details>
 
         <div class="form-row check-row">
           <label class="checkbox-label">
@@ -795,6 +838,6 @@
     </div>
   </div>
 
-  <script src="/static/js/admin.js?v=11"></script>
+  <script src="/static/js/admin.js?v=13"></script>
 </body>
 </html>

@@ -62,15 +62,49 @@ async function startWhatsApp() {
     }
   });
 
+  // Caché de deduplicación de IDs de mensaje para evitar doble respuesta
+  const processedMsgIds = new Map();
+  // Buffer de acumulación de mensajes por contacto (debounce de 3 segundos)
+  const messageBuffers = new Map();
+
+  // Limpieza periódica de IDs viejos cada 5 minutos
+  setInterval(() => {
+    const now = Date.now();
+    for (const [id, ts] of processedMsgIds.entries()) {
+      if (now - ts > 10 * 60 * 1000) processedMsgIds.delete(id);
+    }
+  }, 5 * 60 * 1000);
+
   // Escuchar mensajes entrantes para responder automáticamente 24/7
   sock.ev.on('messages.upsert', async (m) => {
     if (m.type !== 'notify') return;
 
     for (const msg of m.messages) {
-      if (msg.key.fromMe) continue; // Ignorar mis propios mensajes
       const remoteJid = msg.key.remoteJid;
       if (!remoteJid || remoteJid.includes('@g.us') || remoteJid.includes('status@broadcast')) {
         continue; // Ignorar grupos y estados de WhatsApp
+      }
+
+      // Si Tomás responde manualmente desde su teléfono, pausar auto-respuesta por 12 horas
+      if (msg.key.fromMe) {
+        console.log(`[WhatsApp] Tomás envió un mensaje manual a ${remoteJid}. Pausando auto-respuesta 12h.`);
+        try {
+          fetch('http://127.0.0.1:8000/api/admin/ai/whatsapp-human-takeover', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sender_jid: remoteJid, hours: 12 })
+          }).catch(() => {});
+        } catch (_) {}
+        continue;
+      }
+
+      const msgId = msg.key.id;
+      if (msgId) {
+        if (processedMsgIds.has(msgId)) {
+          console.log(`[WhatsApp] Mensaje duplicado omitido (${msgId})`);
+          continue;
+        }
+        processedMsgIds.set(msgId, Date.now());
       }
 
       const text = msg.message?.conversation ||
@@ -81,42 +115,63 @@ async function startWhatsApp() {
 
       console.log(`[WhatsApp] Mensaje recibido de ${remoteJid}: "${text}"`);
 
-      // Procesar respuesta con el cerebro Gemini
-      try {
-        // Llamar al endpoint local de FastAPI verificando remitente y contenido
-        const response = await fetch(API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ customer_message: text, sender_jid: remoteJid })
-        });
-
-        if (!response.ok) {
-          console.error('[WhatsApp] Error desde FastAPI /api/admin/ai/whatsapp-reply');
-          continue;
-        }
-
-        const data = await response.json();
-        const replyText = data.reply;
-
-        if (data.ignored || !replyText || replyText.trim() === 'IGNORAR' || replyText.trim().startsWith('IGNORAR')) {
-          console.log(`[WhatsApp] Mensaje personal/familiar de ${remoteJid} IGNORADO con éxito (Razón: ${data.reason || 'personal'}). No se responde.`);
-          continue;
-        }
-
-        // Si llegó acá, es un comprador real de la tienda
-        console.log(`[WhatsApp] Consulta de cliente confirmada desde ${remoteJid}. Enviando presencia y respuesta comercial...`);
-        await sock.sendPresenceUpdate('composing', remoteJid);
-
-        // Simular delay de tipeo humano (3.5 a 5.5 segundos)
-        const delayMs = Math.floor(Math.random() * 2000) + 3500;
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-
-        await sock.sendMessage(remoteJid, { text: replyText }, { quoted: msg });
-        console.log(`[WhatsApp] Respuesta enviada con éxito a ${remoteJid}`);
-        await sock.sendPresenceUpdate('paused', remoteJid);
-      } catch (err) {
-        console.error('[WhatsApp] Error procesando mensaje:', err);
+      // Acumular en buffer con debounce de 3 segundos para que si el cliente manda 2 mensajes seguidos,
+      // se responda a todo junto de manera coherente y humana.
+      let buf = messageBuffers.get(remoteJid);
+      if (!buf) {
+        buf = { texts: [], timer: null, lastMsg: msg };
+        messageBuffers.set(remoteJid, buf);
       }
+      buf.texts.push(text.trim());
+      buf.lastMsg = msg;
+
+      if (buf.timer) clearTimeout(buf.timer);
+
+      // Mostrar presencia de "escribiendo..." tras 1 segundo
+      setTimeout(() => {
+        sock.sendPresenceUpdate('composing', remoteJid).catch(() => {});
+      }, 1000);
+
+      buf.timer = setTimeout(async () => {
+        const fullCustomerMessage = buf.texts.join('\n');
+        const lastQuotedMsg = buf.lastMsg;
+        messageBuffers.delete(remoteJid);
+
+        try {
+          console.log(`[WhatsApp] Procesando consulta consolidada para ${remoteJid}: "${fullCustomerMessage}"`);
+          const response = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ customer_message: fullCustomerMessage, sender_jid: remoteJid })
+          });
+
+          if (!response.ok) {
+            console.error('[WhatsApp] Error desde FastAPI /api/admin/ai/whatsapp-reply');
+            await sock.sendPresenceUpdate('paused', remoteJid).catch(() => {});
+            return;
+          }
+
+          const data = await response.json();
+          const replyText = data.reply;
+
+          if (data.ignored || !replyText || replyText.trim() === 'IGNORAR' || replyText.trim().startsWith('IGNORAR')) {
+            console.log(`[WhatsApp] Mensaje de ${remoteJid} IGNORADO (Razón: ${data.reason || 'personal'}). No se responde.`);
+            await sock.sendPresenceUpdate('paused', remoteJid).catch(() => {});
+            return;
+          }
+
+          // Delay natural de tipeo (2.5 a 4 segundos)
+          const delayMs = Math.floor(Math.random() * 1500) + 2500;
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+
+          await sock.sendMessage(remoteJid, { text: replyText }, { quoted: lastQuotedMsg });
+          console.log(`[WhatsApp] ¡Respuesta enviada con éxito a ${remoteJid}!`);
+          await sock.sendPresenceUpdate('paused', remoteJid).catch(() => {});
+        } catch (err) {
+          console.error('[WhatsApp] Error procesando mensaje consolidado:', err);
+          await sock.sendPresenceUpdate('paused', remoteJid).catch(() => {});
+        }
+      }, 3000);
     }
   });
 }

@@ -142,65 +142,50 @@ function renderCartDrawer() {
   }).join('');
 
   // Análisis Logístico de Orígenes de Envío
-  const cfg = window.STORE_CONFIG || { shippingFlatRate: 0, freeShippingMin: 0 };
-  const origins = [...new Set(cart.map(i => i.origin || 'CABA / GBA'))];
-  const packageCount = origins.length;
+  // Lógica de Envío Gratis (3 perfumes o compra >= $70.000) y Juntadas
+  const totalItems = cart.reduce((acc, it) => acc + it.quantity, 0);
+  const cfg = window.STORE_CONFIG || { shippingFlatRate: 0, freeShippingMin: 70000 };
+  const freeThreshold = cfg.freeShippingMin || 70000;
+  const isFreeShipping = totalItems >= 3 || subtotal >= freeThreshold;
 
   if (alertEl) {
-    if (cart.length === 1) {
+    if (isFreeShipping) {
       alertEl.innerHTML = `
-        <div class="logistics-box unified">
-          <i class="fa-solid fa-location-dot"></i>
+        <div class="logistics-box unified" style="background:#ecfdf5; border:1px solid #6ee7b7; color:#065f46; display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:8px;">
+          <i class="fa-solid fa-gift" style="color:#10b981; font-size:1.5rem;"></i>
           <div>
-            <strong>Despacho Directo</strong>
-            <p>Sale desde <strong>${origins[0]}</strong> directo a tu domicilio.</p>
-          </div>
-        </div>
-      `;
-    } else if (packageCount === 1) {
-      alertEl.innerHTML = `
-        <div class="logistics-box unified">
-          <i class="fa-solid fa-boxes-packing"></i>
-          <div>
-            <strong>¡Mismo Depósito! (1 solo flete)</strong>
-            <p>Todos tus productos salen de <strong>${origins[0]}</strong> en un único paquete.</p>
+            <strong style="color:#065f46; font-size:0.95rem;">🎉 ¡Tenés Envío 100% GRATIS!</strong>
+            <p style="margin:2px 0 0; font-size:0.8rem; color:#047857;">Alcanzaste la promo de 3 o más perfumes (o compra mayor a $70.000).</p>
           </div>
         </div>
       `;
     } else {
+      const needed = 3 - totalItems;
       alertEl.innerHTML = `
-        <div class="logistics-box multi">
-          <i class="fa-solid fa-truck-ramp-box"></i>
+        <div class="logistics-box unified" style="background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:8px;">
+          <i class="fa-solid fa-truck-fast" style="color:#3b82f6; font-size:1.4rem;"></i>
           <div>
-            <strong>Despacho Multi-Depósito (${packageCount} paquetes)</strong>
-            <p>Tus productos salen de depósitos distintos: <strong>${origins.join(' y ')}</strong>. Llegarán en fletes separados.</p>
+            <strong style="color:#1e40af; font-size:0.95rem;">Retiro en mano $0 / Envío a convenir</strong>
+            <p style="margin:2px 0 0; font-size:0.8rem; color:#1d4ed8;">¡Sumá <strong>${needed} perfume${needed > 1 ? 's' : ''} más</strong> y llevate el <strong>Envío 100% GRATIS</strong>!</p>
           </div>
         </div>
       `;
     }
   }
 
-  // Cálculo automático de costo de envío
+  // Costo de envío
   let shippingCost = 0;
-  if (cfg.shippingFlatRate > 0) {
-    if (cfg.freeShippingMin > 0 && subtotal >= (cfg.freeShippingMin * packageCount)) {
-      shippingCost = 0;
-    } else {
-      shippingCost = cfg.shippingFlatRate * packageCount;
-    }
+  if (!isFreeShipping && cfg.shippingFlatRate > 0) {
+    shippingCost = cfg.shippingFlatRate;
   }
 
   subtotalEl.innerText = `$${subtotal.toLocaleString('es-AR')}`;
   
   if (shippingEl) {
-    if (cfg.shippingFlatRate > 0) {
-      if (shippingCost === 0) {
-        shippingEl.innerHTML = `<span style="color:#10b981; font-weight:700;">¡Bonificado!</span>`;
-      } else {
-        shippingEl.innerHTML = `$${shippingCost.toLocaleString('es-AR')} <small style="color:#64748b">(${packageCount} paquete${packageCount > 1 ? 's' : ''})</small>`;
-      }
+    if (isFreeShipping) {
+      shippingEl.innerHTML = `<span style="color:#10b981; font-weight:700;"><i class="fa-solid fa-gift"></i> ¡GRATIS!</span>`;
     } else {
-      shippingEl.innerHTML = `<span style="color:#0284c7; font-weight:600; font-size:0.85rem;">A coordinar / comprador</span>`;
+      shippingEl.innerHTML = `<span style="color:#0284c7; font-weight:600; font-size:0.85rem;">A convenir según zona (o Retiro $0)</span>`;
     }
   }
 
@@ -249,20 +234,40 @@ function openCheckoutModal() {
   document.getElementById('checkoutModal').classList.add('open');
 }
 
+function toggleShippingMode(mode) {
+  const fields = document.getElementById('shippingAddressFields');
+  const custAddress = document.getElementById('custAddress');
+  const custCity = document.getElementById('custCity');
+  const custProvince = document.getElementById('custProvince');
+
+  if (mode === 'correo') {
+    if (fields) fields.style.display = 'block';
+    if (custAddress) custAddress.required = true;
+    if (custCity) custCity.required = true;
+    if (custProvince) custProvince.required = true;
+  } else {
+    if (fields) fields.style.display = 'none';
+    if (custAddress) { custAddress.required = false; custAddress.value = ''; }
+    if (custCity) { custCity.required = false; custCity.value = ''; }
+    if (custProvince) { custProvince.required = false; custProvince.value = ''; }
+  }
+  updateCheckoutPaymentSummary();
+}
+
 function updateCheckoutPaymentSummary() {
   if (cart.length === 0) return;
   const subtotal = cart.reduce((acc, it) => acc + (it.price * it.quantity), 0);
-  const cfg = window.STORE_CONFIG || { shippingFlatRate: 0, freeShippingMin: 80000, bankTransferDiscountPct: 10 };
-  const origins = [...new Set(cart.map(i => i.origin || 'CABA / GBA'))];
-  const packageCount = origins.length;
+  const totalItems = cart.reduce((acc, it) => acc + it.quantity, 0);
+  const cfg = window.STORE_CONFIG || { shippingFlatRate: 0, freeShippingMin: 70000, bankTransferDiscountPct: 10 };
+  const freeThreshold = cfg.freeShippingMin || 70000;
+  const isFreeShipping = totalItems >= 3 || subtotal >= freeThreshold;
+
+  const shippingModeInput = document.querySelector('input[name="shippingMode"]:checked');
+  const shippingMode = shippingModeInput ? shippingModeInput.value : 'juntada';
 
   let shippingCost = 0;
-  if (cfg.shippingFlatRate > 0) {
-    if (cfg.freeShippingMin > 0 && subtotal >= (cfg.freeShippingMin * packageCount)) {
-      shippingCost = 0;
-    } else {
-      shippingCost = cfg.shippingFlatRate * packageCount;
-    }
+  if (shippingMode === 'correo' && !isFreeShipping && cfg.shippingFlatRate > 0) {
+    shippingCost = cfg.shippingFlatRate;
   }
 
   const payMethodInput = document.querySelector('input[name="payMethod"]:checked');
@@ -295,10 +300,12 @@ function updateCheckoutPaymentSummary() {
   }
 
   if (shippingEl) {
-    if (shippingCost === 0) {
-      shippingEl.innerHTML = `<span style="color:#10b981; font-weight:700;">¡Bonificado!</span>`;
+    if (shippingMode === 'juntada') {
+      shippingEl.innerHTML = `<span style="color:#10b981; font-weight:700;">🤝 Retiro en Mano ($0)</span>`;
+    } else if (isFreeShipping || shippingCost === 0) {
+      shippingEl.innerHTML = `<span style="color:#10b981; font-weight:700;"><i class="fa-solid fa-gift"></i> ¡Bonificado ($0)!</span>`;
     } else {
-      shippingEl.innerHTML = `$${shippingCost.toLocaleString('es-AR')} ${packageCount > 1 ? `<small style="color:#64748b">(${packageCount} paq.)</small>` : ''}`;
+      shippingEl.innerHTML = `$${shippingCost.toLocaleString('es-AR')} <small style="color:#64748b">(A convenir)</small>`;
     }
   }
 
@@ -316,16 +323,30 @@ async function submitOrder(e) {
   btn.disabled = true;
   btn.innerText = 'Procesando pedido...';
 
+  const shippingModeInput = document.querySelector('input[name="shippingMode"]:checked');
+  const shippingMode = shippingModeInput ? shippingModeInput.value : 'juntada';
+
+  let address = (document.getElementById('custAddress').value || '').trim();
+  let city = (document.getElementById('custCity').value || '').trim();
+  let province = (document.getElementById('custProvince').value || '').trim();
+  let zip = (document.getElementById('custZip').value || '').trim();
+
+  if (shippingMode === 'juntada') {
+    address = "Retiro en Mano / Juntada entre amigos (A coordinar por WhatsApp)";
+    city = city || "Luján / Zona Cercana";
+    province = province || "Buenos Aires";
+  }
+
   const payload = {
-    customer_name: document.getElementById('custName').value,
-    customer_phone: document.getElementById('custPhone').value,
-    customer_email: document.getElementById('custEmail').value,
-    shipping_address: document.getElementById('custAddress').value,
-    shipping_city: document.getElementById('custCity').value,
-    shipping_province: document.getElementById('custProvince').value,
-    shipping_postal_code: document.getElementById('custZip').value,
+    customer_name: document.getElementById('custName').value.trim(),
+    customer_phone: document.getElementById('custPhone').value.trim(),
+    customer_email: document.getElementById('custEmail').value.trim(),
+    shipping_address: address,
+    shipping_city: city,
+    shipping_province: province,
+    shipping_postal_code: zip,
     payment_method: document.querySelector('input[name="payMethod"]:checked').value,
-    notes: document.getElementById('orderNotes').value,
+    notes: (document.getElementById('orderNotes') ? document.getElementById('orderNotes').value.trim() : '') + (shippingMode === 'juntada' ? ' [Modalidad: Juntada entre amigos / Retiro en mano]' : ' [Modalidad: Envío por Correo / Andreani]'),
     items: cart.map(it => ({ product_id: it.id, quantity: it.quantity }))
   };
 
@@ -539,11 +560,11 @@ async function openProductModal(productId) {
   }
 
   // Textos y Logística
-  if (originTag) originTag.innerHTML = `<i class="fa-solid fa-location-dot"></i> ${p.shipping_origin || 'CABA / GBA'}`;
-  if (dispatchTag) dispatchTag.innerHTML = `<i class="fa-solid fa-clock"></i> ${p.dispatch_time || '24-48 hs hábiles'}`;
+  if (originTag) originTag.innerHTML = `<i class="fa-solid fa-location-dot"></i> ${p.shipping_origin || 'Buenos Aires (Stock Inmediato)'}`;
+  if (dispatchTag) dispatchTag.innerHTML = `<i class="fa-solid fa-clock"></i> ${p.dispatch_time || 'Despacho en 24 hs'}`;
   if (titleEl) titleEl.innerText = p.title;
-  if (supplierEl) supplierEl.innerText = p.supplier_name || 'Dropsheable Mayorista';
-  if (skuEl) skuEl.innerText = `SKU: ${p.supplier_sku || 'DSH-' + p.id}`;
+  if (supplierEl) supplierEl.innerText = (p.supplier_name && !p.supplier_name.includes('Dropsheable')) ? p.supplier_name : 'EcoMarvex (Stock Propio)';
+  if (skuEl) skuEl.innerText = p.supplier_sku ? `SKU: ${p.supplier_sku}` : `Presentación: 50ml Eau de Parfum`;
 
   // Precios y Descuento
   const salePrice = p.sale_price || 0;

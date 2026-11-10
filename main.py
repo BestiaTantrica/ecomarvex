@@ -1,11 +1,13 @@
 import os
+import re
 import json
 import uuid
+import logging
 import urllib.parse
 from datetime import datetime
 from typing import Optional, List
 
-from fastapi import FastAPI, Request, HTTPException, Depends, Form
+from fastapi import FastAPI, Request, HTTPException, Depends, Form, UploadFile, File
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -13,8 +15,13 @@ from pydantic import BaseModel
 import requests
 
 from database import (
-    init_db, get_connection, get_settings, update_setting
+    init_db, get_connection, get_settings, update_setting,
+    save_whatsapp_message, get_whatsapp_history,
+    set_whatsapp_human_pause, is_whatsapp_human_paused
 )
+
+logger = logging.getLogger("main")
+logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="Tienda Online Dropshipping", version="1.0.0")
 
@@ -24,6 +31,9 @@ TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
 
 os.makedirs(STATIC_DIR, exist_ok=True)
 os.makedirs(TEMPLATES_DIR, exist_ok=True)
+
+UPLOADS_DIR = os.path.join(STATIC_DIR, "uploads")
+os.makedirs(UPLOADS_DIR, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
@@ -55,19 +65,19 @@ class CheckoutRequest(BaseModel):
 class ProductCreateUpdate(BaseModel):
     title: str
     description: Optional[str] = ""
-    category: Optional[str] = "General"
+    category: Optional[str] = "Perfumería"
     image_url: Optional[str] = ""
-    cost_price: float = 0.0
+    cost_price: Optional[float] = 0.0
     sale_price: float
     discount_price: Optional[float] = 0.0
-    stock: int = 10
+    stock: Optional[int] = 1
     supplier_sku: Optional[str] = ""
     supplier_url: Optional[str] = ""
-    supplier_name: Optional[str] = "Dropsheable Mayorista"
-    shipping_origin: Optional[str] = "CABA / GBA"
-    dispatch_time: Optional[str] = "24-48 hs hábiles"
-    featured: int = 0
-    active: int = 1
+    supplier_name: Optional[str] = "EcoMarvex (Stock Propio)"
+    shipping_origin: Optional[str] = "Buenos Aires (Stock Inmediato)"
+    dispatch_time: Optional[str] = "Despacho en 24 hs hábiles"
+    featured: Optional[int] = 0
+    active: Optional[int] = 1
 
 # ==========================================
 # RUTAS PÚBLICAS (TIENDA STOREFRONT)
@@ -158,16 +168,36 @@ async def create_checkout(data: CheckoutRequest):
     origins = set()
     for item in data.items:
         c.execute("""
-        SELECT id, title, sale_price, cost_price, image_url, supplier_sku,
+        SELECT id, title, sale_price, cost_price, stock, image_url, supplier_sku,
                supplier_name, shipping_origin, dispatch_time
         FROM products WHERE id=? AND active=1
         """, (item.product_id,))
         prod = c.fetchone()
         if not prod:
             continue
+            
+        # 1. Blindaje de Stock Pre-Checkout (Zero Overselling)
+        available_stock = int(prod["stock"] if prod["stock"] is not None else 0)
+        if available_stock < item.quantity:
+            conn.close()
+            raise HTTPException(
+                status_code=400,
+                detail=f"Stock insuficiente para '{prod['title']}'. Quedan {available_stock} unidades disponibles."
+            )
+            
+        # 2. Guardián de Margen (Evitar ventas a pérdida por descalce de costo)
+        cost_price = float(prod["cost_price"] or 0.0)
+        sale_price = float(prod["sale_price"] or 0.0)
+        if cost_price > 0 and sale_price < cost_price:
+            conn.close()
+            logger.error(f"ALERTA MARGEN: Producto {prod['id']} con precio de venta menor al costo.")
+            raise HTTPException(
+                status_code=400,
+                detail=f"El producto '{prod['title']}' se encuentra en actualización de precio. Contactanos por WhatsApp."
+            )
         
-        line_total = prod["sale_price"] * item.quantity
-        line_cost = prod["cost_price"] * item.quantity
+        line_total = sale_price * item.quantity
+        line_cost = cost_price * item.quantity
         line_profit = line_total - line_cost
         
         origin = prod["shipping_origin"] or "CABA / GBA"
@@ -278,11 +308,12 @@ async def create_checkout(data: CheckoutRequest):
                     },
                     "external_reference": order_code,
                     "back_urls": {
-                        "success": f"/?order_success={order_code}",
-                        "failure": f"/?order_failed={order_code}",
-                        "pending": f"/?order_pending={order_code}"
+                        "success": f"https://ecomarvex.com/?order_success={order_code}",
+                        "failure": f"https://ecomarvex.com/?order_failed={order_code}",
+                        "pending": f"https://ecomarvex.com/?order_pending={order_code}"
                     },
-                    "auto_return": "approved"
+                    "auto_return": "approved",
+                    "notification_url": "https://ecomarvex.com/api/webhooks/mercadopago"
                 }
                 
                 mp_res = requests.post(
@@ -332,6 +363,70 @@ async def create_checkout(data: CheckoutRequest):
     return response_payload
 
 # ==========================================
+# WEBHOOK MERCADO PAGO BLINDADO (PRECISIÓN MILITAR)
+# ==========================================
+@app.api_route("/api/webhooks/mercadopago", methods=["GET", "POST"])
+async def mercadopago_webhook(request: Request):
+    """
+    Recibe notificaciones automáticas de Mercado Pago con:
+    1. Verificación criptográfica HMAC-SHA256 del encabezado x-signature.
+    2. Fuente de verdad: Consulta API oficial GET /v1/payments/{id}.
+    3. Idempotencia y transacciones SQLite BEGIN IMMEDIATE.
+    4. Descuento atómico de stock.
+    """
+    import mercadopago_precision
+    from database import DB_PATH
+    
+    settings = get_settings()
+    secret = settings.get("mp_webhook_secret", "").strip()
+    access_token = settings.get("mp_access_token") or settings.get("mercadopago_access_token", "").strip()
+    
+    # 1. Extraer identificadores del pago y firmas
+    topic = request.query_params.get("topic") or request.query_params.get("type")
+    data_id = request.query_params.get("id") or request.query_params.get("data.id")
+    
+    if request.method == "POST":
+        try:
+            body = await request.json()
+            topic = topic or body.get("type") or body.get("action")
+            if "data" in body and isinstance(body["data"], dict):
+                data_id = data_id or body["data"].get("id")
+        except Exception:
+            pass
+
+    # Si es un ping o no hay data_id, responder 200 OK inmediatamente
+    if not data_id:
+        return {"status": "ok", "detail": "ping_acknowledged"}
+        
+    x_signature = request.headers.get("x-signature")
+    x_request_id = request.headers.get("x-request-id")
+    
+    # 2. Validación Criptográfica HMAC-SHA256
+    if secret:
+        is_valid = mercadopago_precision.verify_signature(
+            x_signature=x_signature,
+            x_request_id=x_request_id,
+            data_id=data_id,
+            secret=secret,
+            tolerance_sec=0
+        )
+        if not is_valid:
+            logger.warning(f"Firma HMAC inválida en webhook Mercado Pago para payment_id={data_id}. Rechazado.")
+            raise HTTPException(status_code=401, detail="Firma de webhook inválida")
+
+    # 3. Consultar la API oficial de Mercado Pago (Fuente de verdad)
+    try:
+        pdata = mercadopago_precision.fetch_payment_from_mp(data_id, access_token)
+    except Exception as e:
+        logger.error(f"Error consultando pago {data_id} en API de Mercado Pago: {e}")
+        # Respondemos 503 para que Mercado Pago reintente si hubo una caída transitoria de red
+        raise HTTPException(status_code=503, detail="Error consultando API de Mercado Pago")
+
+    # 4. Procesamiento Atómico e Idempotente en SQLite
+    result = mercadopago_precision.process_verified_payment(pdata, DB_PATH)
+    return {"status": "ok", "result": result}
+
+# ==========================================
 # RUTAS DE ADMINISTRACIÓN (/admin)
 # ==========================================
 @app.get("/admin", response_class=HTMLResponse)
@@ -376,6 +471,32 @@ async def admin_stats():
         "low_stock": low_stock
     }
 
+@app.post("/api/admin/upload-image")
+async def admin_upload_image(file: UploadFile = File(...)):
+    """Sube fotos directamente desde el celular (cámara o galería) o desde la PC."""
+    try:
+        raw_ext = os.path.splitext(file.filename or "")[1].lower()
+        if raw_ext not in [".jpg", ".jpeg", ".png", ".webp", ".gif"]:
+            raw_ext = ".jpg"
+        
+        safe_filename = f"prod_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:6]}{raw_ext}"
+        filepath = os.path.join(UPLOADS_DIR, safe_filename)
+        
+        contents = await file.read()
+        if len(contents) > 20 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="La foto no puede superar los 20MB.")
+        
+        with open(filepath, "wb") as f:
+            f.write(contents)
+            
+        public_url = f"/static/uploads/{safe_filename}"
+        return {"success": True, "url": public_url, "filename": safe_filename}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error procesando subida de imagen: {e}")
+        raise HTTPException(status_code=500, detail=f"Error guardando foto: {str(e)}")
+
 @app.get("/api/admin/products")
 async def admin_get_products():
     conn = get_connection()
@@ -390,17 +511,20 @@ async def admin_create_product(prod: ProductCreateUpdate):
     conn = get_connection()
     c = conn.cursor()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    img_list = [prod.image_url] if prod.image_url else []
+    images_json = json.dumps(img_list)
     c.execute("""
     INSERT INTO products (
-        title, description, category, image_url, cost_price, sale_price,
+        title, description, category, image_url, images_json, cost_price, sale_price,
         discount_price, stock, supplier_sku, supplier_url, supplier_name,
         shipping_origin, dispatch_time, featured, active, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
-        prod.title, prod.description, prod.category, prod.image_url,
-        prod.cost_price, prod.sale_price, prod.discount_price, prod.stock,
-        prod.supplier_sku, prod.supplier_url, prod.supplier_name,
-        prod.shipping_origin, prod.dispatch_time, prod.featured, prod.active, now_str
+        prod.title, prod.description or "", prod.category or "Perfumería", prod.image_url or "", images_json,
+        prod.cost_price or 0.0, prod.sale_price, prod.discount_price or 0.0, prod.stock if prod.stock is not None else 1,
+        prod.supplier_sku or "", prod.supplier_url or "", prod.supplier_name or "EcoMarvex (Stock Propio)",
+        prod.shipping_origin or "Buenos Aires (Stock Inmediato)", prod.dispatch_time or "Despacho en 24 hs hábiles",
+        prod.featured or 0, prod.active if prod.active is not None else 1, now_str
     ))
     conn.commit()
     prod_id = c.lastrowid
@@ -413,15 +537,16 @@ async def admin_update_product(prod_id: int, prod: ProductCreateUpdate):
     c = conn.cursor()
     c.execute("""
     UPDATE products SET
-        title=?, description=?, category=?, image_url=?, cost_price=?, sale_price=?,
+        title=?, description=?, category=?, image_url=?, images_json=?, cost_price=?, sale_price=?,
         discount_price=?, stock=?, supplier_sku=?, supplier_url=?, supplier_name=?,
         shipping_origin=?, dispatch_time=?, featured=?, active=?
     WHERE id=?
     """, (
-        prod.title, prod.description, prod.category, prod.image_url,
-        prod.cost_price, prod.sale_price, prod.discount_price, prod.stock,
-        prod.supplier_sku, prod.supplier_url, prod.supplier_name,
-        prod.shipping_origin, prod.dispatch_time, prod.featured, prod.active, prod_id
+        prod.title, prod.description or "", prod.category or "Perfumería", prod.image_url or "", json.dumps([prod.image_url] if prod.image_url else []),
+        prod.cost_price or 0.0, prod.sale_price, prod.discount_price or 0.0, prod.stock if prod.stock is not None else 1,
+        prod.supplier_sku or "", prod.supplier_url or "", prod.supplier_name or "EcoMarvex (Stock Propio)",
+        prod.shipping_origin or "Buenos Aires (Stock Inmediato)", prod.dispatch_time or "Despacho en 24 hs hábiles",
+        prod.featured or 0, prod.active if prod.active is not None else 1, prod_id
     ))
     conn.commit()
     conn.close()
@@ -537,12 +662,38 @@ async def admin_ai_whatsapp(payload: dict):
                 logger.info(f"WhatsApp mensaje ignorado por número personal excluido: {sender_jid}")
                 return {"reply": None, "ignored": True, "reason": "ignored_contact_number"}
     
+    # 3. Verificar si Tomás intervino manualmente (pausa humana activa para este chat)
+    if sender_jid and is_whatsapp_human_paused(sender_jid):
+        logger.info(f"WhatsApp auto-respuesta pausada por intervención humana para: {sender_jid}")
+        return {"reply": None, "ignored": True, "reason": "human_takeover_active"}
+    
     try:
-        res = generate_whatsapp_reply(message, product_title, settings)
+        # Recuperar historial reciente para memoria conversacional
+        history = get_whatsapp_history(sender_jid, limit=8) if sender_jid else []
+        
+        from ai_service import generate_whatsapp_reply
+        res = generate_whatsapp_reply(message, product_title, settings, sender_jid=sender_jid, history=history)
+        
+        # Si se generó una respuesta comercial válida, registrar ambos mensajes en el historial
+        if res.get("reply") and not res.get("ignored") and sender_jid:
+            save_whatsapp_message(sender_jid, "user", message)
+            save_whatsapp_message(sender_jid, "assistant", res["reply"])
+            
         return res
     except Exception as e:
         logger.error(f"Error generando respuesta de WhatsApp: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/admin/ai/whatsapp-human-takeover")
+async def admin_whatsapp_human_takeover(payload: dict):
+    """Permite registrar que Tomás envió un mensaje manual o pausar el bot para un chat."""
+    sender_jid = payload.get("sender_jid", "").strip()
+    hours = int(payload.get("hours", 12))
+    if sender_jid:
+        set_whatsapp_human_pause(sender_jid, hours=hours)
+        logger.info(f"Pausa humana activada para {sender_jid} por {hours} horas.")
+        return {"status": "success", "sender_jid": sender_jid, "paused_hours": hours}
+    return {"status": "error", "detail": "Missing sender_jid"}
 
 @app.post("/api/admin/ai/advisor")
 async def admin_ai_advisor(payload: dict):

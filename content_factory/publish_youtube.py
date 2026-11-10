@@ -58,7 +58,7 @@ def get_authenticated_service():
             
     return googleapiclient.discovery.build("youtube", "v3", credentials=creds)
 
-def upload_short(video_path, title, description, tags=None, privacy="public"):
+def upload_short(video_path, title, description, tags=None, privacy="public", publish_at=None):
     if not Path(video_path).exists():
         raise FileNotFoundError(f"Video no encontrado: {video_path}")
         
@@ -68,6 +68,16 @@ def upload_short(video_path, title, description, tags=None, privacy="public"):
     if "#Shorts" not in title and "#shorts" not in title:
         title = f"{title} #Shorts"
         
+    status_dict = {
+        "selfDeclaredMadeForKids": False
+    }
+    if publish_at:
+        status_dict["privacyStatus"] = "private"
+        status_dict["publishAt"] = publish_at
+        print(f"⏰ Programando estreno automático para: {publish_at} (UTC)")
+    else:
+        status_dict["privacyStatus"] = privacy
+        
     body = {
         "snippet": {
             "title": title[:100],
@@ -75,10 +85,7 @@ def upload_short(video_path, title, description, tags=None, privacy="public"):
             "tags": tags or ["perfumes arabes", "ecomarvex", "khamrah qahwa", "fragancias", "argentina", "shorts"],
             "categoryId": "26"  # Howto & Style
         },
-        "status": {
-            "privacyStatus": privacy,
-            "selfDeclaredMadeForKids": False
-        }
+        "status": status_dict
     }
     
     media = MediaFileUpload(str(video_path), chunksize=-1, resumable=True, mimetype="video/mp4")
@@ -94,7 +101,11 @@ def upload_short(video_path, title, description, tags=None, privacy="public"):
     video_id = response.get("id")
     short_url = f"https://youtube.com/shorts/{video_id}"
     print("=" * 60)
-    print("🎉 ¡VIDEO PUBLICADO EN YOUTUBE SHORTS!")
+    if publish_at:
+        print("🎉 ¡VIDEO SUBIDO Y PROGRAMADO EXITOSAMENTE!")
+        print(f"⏰ Se publicará automáticamente el: {publish_at} UTC")
+    else:
+        print("🎉 ¡VIDEO PUBLICADO EN YOUTUBE SHORTS!")
     print(f"🔗 Enlace: {short_url}")
     print(f"🆔 ID: {video_id}")
     print("=" * 60)
@@ -106,6 +117,7 @@ if __name__ == "__main__":
     parser.add_argument("--title", type=str, default="No te compres este perfume árabe si odiás llamar la atención ☕✨ #Shorts", help="Título del Short")
     parser.add_argument("--desc", type=str, default="Lattafa Khamrah Qahwa 100ml original con fijación de +12 horas. Compralo con 10% OFF y envío gratis a todo el país en https://ecomarvex.com 🇦🇷", help="Descripción")
     parser.add_argument("--privacy", type=str, choices=["public", "unlisted", "private"], default="public", help="Privacidad del video")
+    parser.add_argument("--publish_at", type=str, default=None, help="Programar estreno en formato UTC ISO 8601 (ej: 2026-10-29T22:30:00Z)")
     
     args = parser.parse_args()
-    upload_short(args.video, args.title, args.desc, privacy=args.privacy)
+    upload_short(args.video, args.title, args.desc, privacy=args.privacy, publish_at=args.publish_at)

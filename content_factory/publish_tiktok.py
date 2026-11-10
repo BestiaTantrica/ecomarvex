@@ -84,7 +84,7 @@ def upload_to_tiktok(video_path, description, sessionid=None):
         "filename": str(video_path),
         "description": description,
         "headless": True,
-        "browser": "chromium"
+        "browser": "chrome"
     }
     
     if has_cookies:

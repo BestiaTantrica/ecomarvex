@@ -47,4 +47,9 @@ content_factory/assets/*.txt
 content_factory/assets/*.jpg
 !content_factory/assets/product_khamrah.jpg
 !content_factory/assets/meli_stock/
+# Material de proveedores (catálogos pesados y zips descargados)
+proveedores/
+*.zip
+*.tar.gz
+
 scratch/

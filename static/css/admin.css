@@ -637,14 +637,24 @@ body {
 }
 .dsh-card-img-wrap {
   position: relative;
-  height: 170px;
-  background: #f8fafc;
+  height: 180px;
+  background: #ffffff;
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
 }
 .dsh-card-img-wrap img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  transition: transform 0.2s ease;
+}
+.dsh-card:hover .dsh-card-img-wrap img {
+  transform: scale(1.05);
 }
 .dsh-card-origin-tag {
   position: absolute;
@@ -1092,4 +1102,52 @@ body {
     padding: 24px 16px;
   }
 }
+
+/* Filtros y Badges de Pedidos y Carritos */
+.btn-filter-pill {
+  padding: 8px 16px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: white;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+}
+.btn-filter-pill:hover {
+  background: #f8fafc;
+  color: var(--text-main);
+}
+.btn-filter-pill.active {
+  background: var(--primary);
+  color: white;
+  border-color: var(--primary);
+  box-shadow: 0 2px 4px rgba(2, 132, 199, 0.2);
+}
+.btn-filter-pill.active span {
+  font-weight: 700;
+}
+.btn-recuperar-sm {
+  background: #25d366;
+  color: white;
+  padding: 5px 10px;
+  border-radius: 6px;
+  text-decoration: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: 0 1px 3px rgba(37, 211, 102, 0.3);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.btn-recuperar-sm:hover {
+  background: #20ba5a;
+  transform: translateY(-1px);
+}
+
 
