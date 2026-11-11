@@ -206,8 +206,8 @@ function renderOrdersTable() {
       ? `<span style="background:#dcfce7; color:#166534; padding:3px 8px; border-radius:6px; font-weight:700; font-size:0.75rem; display:inline-flex; align-items:center; gap:4px;"><i class="fa-solid fa-circle-check"></i> PAGADO (${(ord.payment_method || 'mp').toUpperCase()})</span>`
       : `<span style="background:#fef3c7; color:#92400e; padding:3px 8px; border-radius:6px; font-weight:700; font-size:0.75rem; display:inline-flex; align-items:center; gap:4px;"><i class="fa-solid fa-clock"></i> PENDIENTE (${(ord.payment_method || 'mp').toUpperCase()})</span>`;
 
-    // Acción sugerida
-    const actionCell = isPaid
+    // Acción sugerida y eliminación
+    const mainActionBtn = isPaid
       ? `<button class="btn-recuperar-sm" style="background:#0f172a; border-color:#334155; color:#38bdf8;" onclick="copyDispatchSheet(${ord.id})" title="Copiar ficha lista para despachar en proveedor o Dropsheable">
            <i class="fa-solid fa-copy"></i> Despacho
          </button>`
@@ -216,6 +216,15 @@ function renderOrdersTable() {
             <i class="fa-brands fa-whatsapp"></i> Recuperar
           </a>
         ` : '<span style="color:#64748b; font-size:0.75rem;">Sin teléfono</span>');
+
+    const actionCell = `
+      <div style="display:flex; align-items:center; gap:6px;">
+        ${mainActionBtn}
+        <button class="btn-recuperar-sm" style="background:#fff1f2; border-color:#fecdd3; color:#e11d48; padding:5px 8px;" onclick="deleteOrder(${ord.id})" title="Eliminar pedido">
+          <i class="fa-solid fa-trash-can"></i>
+        </button>
+      </div>
+    `;
 
     return `
       <tr style="${!isPaid ? 'background-color: #fffdfa;' : ''}">
@@ -280,6 +289,22 @@ async function updateOrderTracking(orderId, tracking) {
     });
   } catch (e) {
     alert("Error guardando guía de seguimiento");
+  }
+}
+
+async function deleteOrder(orderId) {
+  if (!confirm("¿Seguro que deseas eliminar este pedido permanentemente?")) return;
+  try {
+    const res = await fetch(`/api/admin/orders/${orderId}`, { method: 'DELETE' });
+    if (res.ok) {
+      allAdminOrders = allAdminOrders.filter(o => o.id !== orderId);
+      renderOrdersTable();
+      loadDashboardStats();
+    } else {
+      alert("Error eliminando pedido");
+    }
+  } catch (e) {
+    alert("Error de conexión al eliminar pedido");
   }
 }
 

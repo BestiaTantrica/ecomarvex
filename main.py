@@ -606,6 +606,15 @@ async def admin_update_order_status(order_id: int, payload: dict):
     conn.close()
     return {"success": True}
 
+@app.delete("/api/admin/orders/{order_id}")
+async def admin_delete_order(order_id: int):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("DELETE FROM orders WHERE id=?", (order_id,))
+    conn.commit()
+    conn.close()
+    return {"success": True}
+
 @app.get("/api/admin/settings")
 async def admin_get_settings():
     return get_settings()
