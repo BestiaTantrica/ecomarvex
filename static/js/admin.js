@@ -548,15 +548,6 @@ async function saveProduct(e) {
     alert("Error de conexión al guardar el producto.");
   }
 }
-      closeProductModal();
-      loadProducts();
-    } else {
-      alert("Error guardando producto");
-    }
-  } catch (err) {
-    alert("Error de conexión");
-  }
-}
 
 async function deleteProduct(id) {
   if (!confirm("¿Seguro que deseas eliminar este producto?")) return;
