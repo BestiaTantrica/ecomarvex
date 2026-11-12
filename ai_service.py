@@ -14,9 +14,7 @@ logger = logging.getLogger("ai_service")
 # Model fallback cascade
 GEMINI_MODELS = [
     "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
-    "gemini-flash-latest",
-    "gemini-flash-lite-latest"
+    "gemini-3.8-flash"
 ]
 
 def get_available_keys(settings: Dict[str, Any]) -> List[str]:
@@ -57,7 +55,8 @@ def execute_gemini_cascade(prompt: str, settings: Dict[str, Any], is_json: bool 
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
             gen_cfg = {
                 "maxOutputTokens": 2048,
-                "temperature": 0.7
+                "temperature": 0.7,
+                "thinkingConfig": {"thinkingLevel": "minimal"}
             }
             if is_json:
                 gen_cfg["responseMimeType"] = "application/json"
@@ -67,14 +66,15 @@ def execute_gemini_cascade(prompt: str, settings: Dict[str, Any], is_json: bool 
                 "generationConfig": gen_cfg
             }
             try:
-                res = requests.post(url, json=payload, timeout=18)
+                res = requests.post(url, json=payload, timeout=10)
                 if res.status_code == 200:
                     data = res.json()
                     candidates = data.get("candidates", [])
                     if candidates and "content" in candidates[0]:
                         parts = candidates[0]["content"].get("parts", [])
-                        if parts and "text" in parts[0]:
-                            text = parts[0]["text"].strip()
+                        texts = [p.get("text", "") for p in parts if "text" in p]
+                        if texts:
+                            text = "".join(texts).strip()
                             return text, model
                     errors.append(f"Model {model}: respuesta vacía de Google")
                 elif res.status_code == 429:
