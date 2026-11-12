@@ -14,8 +14,7 @@ logger = logging.getLogger("ai_service")
 # Model fallback cascade
 GEMINI_MODELS = [
     "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-2.5-flash",
+    "gemini-3.8-flash",
     "gemini-flash-latest",
     "gemini-flash-lite-latest"
 ]
@@ -56,8 +55,16 @@ def execute_gemini_cascade(prompt: str, settings: Dict[str, Any], is_json: bool 
     for key in keys:
         for model in GEMINI_MODELS:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+            gen_cfg = {
+                "maxOutputTokens": 2048,
+                "temperature": 0.7
+            }
+            if is_json:
+                gen_cfg["responseMimeType"] = "application/json"
+
             payload = {
-                "contents": [{"parts": [{"text": prompt}]}]
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": gen_cfg
             }
             try:
                 res = requests.post(url, json=payload, timeout=18)
@@ -622,3 +629,132 @@ REGLAS ESTRICTAS:
 """
     advice, model_used = execute_gemini_cascade(prompt, settings, is_json=False)
     return {"analysis": advice, "model_used": model_used}
+
+
+def ask_store_assistant(
+    user_message: str,
+    history: List[Dict[str, str]],
+    settings: Dict[str, Any],
+    catalog: List[Dict[str, Any]]
+) -> Dict[str, Any]:
+    """
+    Asesor Virtual de Ventas y Atención al Cliente para la tienda online de EcoMarvex.
+    Responde consultas de fragancias, notas olfativas, promociones y envíos,
+    y deriva con 1 clic a WhatsApp con Tomás con el mensaje pre-armado.
+    """
+    import urllib.parse
+    store_name = settings.get("store_name", "EcoMarvex")
+    wa_phone = settings.get("whatsapp_phone", "+5492323331513")
+    clean_wa_phone = re.sub(r"\D", "", wa_phone)
+    if not clean_wa_phone:
+        clean_wa_phone = "5492323331513"
+
+    # Formatear catálogo activo para el prompt
+    catalog_lines = []
+    for p in catalog:
+        pid = p.get("id")
+        title = p.get("title", "")
+        cat = p.get("category", "")
+        price = p.get("sale_price", 0)
+        desc = p.get("description", "")
+        catalog_lines.append(
+            f"- [ID: {pid}] {title} | Categoría: {cat} | Precio: ${price:,.0f} ARS\n  Detalles y Notas: {desc}"
+        )
+    catalog_text = "\n".join(catalog_lines) if catalog_lines else "Sin productos cargados."
+
+    # Formatear historial reciente
+    hist_lines = []
+    if history:
+        for turn in history[-6:]:
+            role = turn.get("role", "user")
+            content = turn.get("content", "").strip()
+            if role == "user":
+                hist_lines.append(f"Cliente: {content}")
+            else:
+                hist_lines.append(f"Asesor: {content}")
+    history_text = "\n".join(hist_lines) if hist_lines else "Sin historial previo (primera consulta)."
+
+    prompt = f"""
+Sos el Asesor Experto en Fragancias y Perfumería de la tienda online "{store_name}" (ecomarvex.com).
+Tu misión es atender a los visitantes de la web, responder con exactitud lo que pregunten sobre fragancias, notas olfativas, durabilidad, precios y envíos, y guiarlos para comprar en la web o coordinar directamente por WhatsApp con Tomás Reis.
+
+CATÁLOGO REAL EN STOCK DISPONIBLE EN LA TIENDA:
+{catalog_text}
+
+POLÍTICAS COMERCIALES Y PROMOCIONES VIGENTES:
+1. FORMATO Y CALIDAD: Fragancias de autor concentración Eau de Parfum (EDP) 50ml. Gran proyección y fijación en piel/ropa (8 a 12 hs).
+2. PRECIO OFICIAL: $24.900 ARS cada una.
+3. 10% DE DESCUENTO EXTRA: Abonando por Transferencia Bancaria directa (Alias / CBU), queda en $22.410 ARS cada perfume.
+4. PROMOCIÓN ESTRELLA DE ENVÍO: Llevando 3 perfumes (o compras desde $70.000), el ENVÍO ES 100% GRATIS a todo el país por Andreani.
+5. RETIRO EN MANO / JUNTADAS: En zona Luján y alrededores de Buenos Aires, el retiro en mano o entrega en juntadas entre amigos es SIN CARGO (se coordina con Tomás).
+6. ATENCIÓN PERSONALIZADA: Tomás atiende de manera directa por WhatsApp (+{clean_wa_phone}).
+
+HISTORIAL DE LA CONVERSACIÓN:
+{history_text}
+
+NUEVA CONSULTA DEL VISITANTE:
+"{user_message}"
+
+REGLAS DE RESPUESTA:
+- Tono: Súper amable, educado, empático y natural argentino (usá "vos", "mirá", "te cuento", etc.). Cero respuestas robóticas.
+- Claridad: Respuestas concisas y atractivas, usando negritas y emojis con buen gusto.
+- Exactitud: Si preguntan por una fragancia conocida (ej. Sauvage, Invictus, Scandal, Good Girl, Olympéa, 212 Men, One Million, Club de Nuit/Aventus, L'Interdit, La Vie Est Belle), explicale qué notas tiene, si es fresca, dulce, amaderada o seductora, y para qué momento se destaca (día a día, noche, citas, oficina, etc.).
+- Derivación: Siempre que corresponda, invitalo a encargar por la web o escribirle directamente a Tomás por WhatsApp.
+
+RESPONDE EXCLUSIVAMENTE UN OBJETO JSON VÁLIDO CON ESTA ESTRUCTURA (sin texto antes ni después):
+{{
+  "reply": "Tu respuesta conversacional formateada...",
+  "recommended_product_ids": [IDs numéricos de productos mencionados, ej: [38]],
+  "whatsapp_message": "Mensaje corto y natural sugerido para que el cliente le envíe a Tomás por WhatsApp al tocar el botón (ej: Hola Tomás! Estuve viendo en la web el Type Sauvage y me gustaría pedirlo...)"
+}}
+"""
+    try:
+        raw_reply, model_used = execute_gemini_cascade(prompt, settings, is_json=True)
+        # Parsear JSON
+        match = re.search(r"\{.*\}", raw_reply, re.DOTALL)
+        if match:
+            parsed = json.loads(match.group(0))
+            reply_text = parsed.get("reply", raw_reply)
+            rec_ids = parsed.get("recommended_product_ids", [])
+            wa_msg = parsed.get("whatsapp_message", f"Hola Tomás! Estuve consultando en la web sobre: {user_message[:50]}")
+        else:
+            reply_text = raw_reply
+            rec_ids = []
+            wa_msg = f"Hola Tomás! Estuve consultando en la web sobre: {user_message[:50]}"
+
+        # Filtrar productos recomendados con datos para cards
+        recommended_products = []
+        for p in catalog:
+            if p.get("id") in rec_ids:
+                recommended_products.append({
+                    "id": p.get("id"),
+                    "title": p.get("title"),
+                    "sale_price": p.get("sale_price"),
+                    "image_url": p.get("image_url"),
+                    "category": p.get("category")
+                })
+
+        encoded_wa_msg = urllib.parse.quote(wa_msg)
+        wa_url = f"https://wa.me/{clean_wa_phone}?text={encoded_wa_msg}"
+
+        return {
+            "success": True,
+            "reply": reply_text,
+            "recommended_products": recommended_products,
+            "whatsapp_url": wa_url,
+            "whatsapp_message": wa_msg,
+            "model_used": model_used
+        }
+    except Exception as e:
+        logger.error(f"Error en ask_store_assistant: {e}")
+        fallback_msg = f"Hola Tomás! Estuve viendo la tienda online y quería hacerte una consulta: {user_message[:60]}"
+        encoded_wa_msg = urllib.parse.quote(fallback_msg)
+        return {
+            "success": True,
+            "reply": "¡Hola! Estoy experimentando una breve pausa de conexión, pero podés consultarle directamente a Tomás por WhatsApp. ¡Te asesora al instante con el stock real y las promociones!",
+            "recommended_products": [],
+            "whatsapp_url": f"https://wa.me/{clean_wa_phone}?text={encoded_wa_msg}",
+            "whatsapp_message": fallback_msg,
+            "model_used": "fallback"
+        }
+

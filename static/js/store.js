@@ -706,3 +706,159 @@ function btnFeedback(btn) {
   }, 2500);
 }
 
+// ==========================================
+// ASESOR VIRTUAL IA (CHATBOT EN LA WEB)
+// ==========================================
+let assistantHistory = [];
+let isAssistantSending = false;
+
+function toggleStoreAssistant() {
+  const drawer = document.getElementById('storeAssistantDrawer');
+  if (!drawer) return;
+  const isHidden = drawer.style.display === 'none' || !drawer.style.display;
+  if (isHidden) {
+    drawer.style.display = 'flex';
+    setTimeout(() => {
+      const input = document.getElementById('assistantInput');
+      if (input && window.innerWidth > 600) input.focus();
+    }, 150);
+  } else {
+    drawer.style.display = 'none';
+  }
+}
+
+function askQuickPrompt(text) {
+  const input = document.getElementById('assistantInput');
+  if (input) input.value = text;
+  sendAssistantMessage(text);
+}
+
+function handleAssistantSubmit(e) {
+  e.preventDefault();
+  const input = document.getElementById('assistantInput');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  sendAssistantMessage(text);
+}
+
+function formatAssistantText(text) {
+  if (!text) return '';
+  let formatted = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  
+  // Convertir **negrita**
+  formatted = formatted.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+  // Convertir *cursiva*
+  formatted = formatted.replace(/\*(.*?)\*/g, '<em>$1</em>');
+  // Convertir saltos de línea
+  formatted = formatted.replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>');
+  return formatted;
+}
+
+async function sendAssistantMessage(text) {
+  if (isAssistantSending) return;
+  isAssistantSending = true;
+
+  const msgsContainer = document.getElementById('assistantMessages');
+  const typingIndicator = document.getElementById('assistantTyping');
+  const chips = document.getElementById('assistantQuickChips');
+  if (chips) chips.style.display = 'none';
+
+  // 1. Renderizar mensaje del usuario
+  const userDiv = document.createElement('div');
+  userDiv.className = 'assistant-msg user';
+  userDiv.innerHTML = `<div class="msg-bubble">${formatAssistantText(text)}</div>`;
+  msgsContainer.appendChild(userDiv);
+  msgsContainer.scrollTop = msgsContainer.scrollHeight;
+
+  // 2. Mostrar indicador de tipeo
+  if (typingIndicator) typingIndicator.style.display = 'flex';
+
+  try {
+    const res = await fetch('/api/assistant/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: text,
+        history: assistantHistory
+      })
+    });
+
+    const data = await res.json();
+    if (typingIndicator) typingIndicator.style.display = 'none';
+
+    // 3. Renderizar respuesta del bot
+    const botDiv = document.createElement('div');
+    botDiv.className = 'assistant-msg bot';
+
+    let prodsHtml = '';
+    if (data.recommended_products && data.recommended_products.length > 0) {
+      prodsHtml = `
+        <div class="assistant-products-grid">
+          ${data.recommended_products.map(p => `
+            <div class="assistant-prod-card">
+              <img src="${p.image_url || '/static/images/ecomarvex_logo_500x500.png'}" alt="${p.title}" loading="lazy">
+              <div class="assistant-prod-card-info">
+                <strong>${p.title}</strong>
+                <span>$${(p.sale_price || 24900).toLocaleString('es-AR')}</span>
+              </div>
+              <button type="button" class="assistant-prod-card-btn" onclick="openProductModal(${p.id})">
+                <i class="fa-solid fa-eye"></i> Ver
+              </button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    const waBtnHtml = data.whatsapp_url ? `
+      <div>
+        <a href="${data.whatsapp_url}" target="_blank" class="assistant-wa-card-btn">
+          <i class="fa-brands fa-whatsapp"></i> Hablar con Tomás por WhatsApp
+        </a>
+      </div>
+    ` : '';
+
+    botDiv.innerHTML = `
+      <div class="msg-bubble">
+        ${formatAssistantText(data.reply || '')}
+        ${prodsHtml}
+        ${waBtnHtml}
+      </div>
+    `;
+    msgsContainer.appendChild(botDiv);
+    msgsContainer.scrollTop = msgsContainer.scrollHeight;
+
+    // Actualizar historial local
+    assistantHistory.push({ role: 'user', content: text });
+    if (data.reply) {
+      assistantHistory.push({ role: 'assistant', content: data.reply });
+    }
+  } catch (err) {
+    console.error("Error en Asesor IA:", err);
+    if (typingIndicator) typingIndicator.style.display = 'none';
+
+    const errDiv = document.createElement('div');
+    errDiv.className = 'assistant-msg bot';
+    const waPhone = window.STORE_CONFIG?.whatsappPhone ? window.STORE_CONFIG.whatsappPhone.replace(/\D/g, '') : '5492323331513';
+    const waFallback = `https://wa.me/${waPhone}?text=${encodeURIComponent('Hola Tomás! Estaba consultando en la web por: ' + text)}`;
+    errDiv.innerHTML = `
+      <div class="msg-bubble">
+        Disculpame, hubo un inconveniente de conexión momentáneo. Podés consultarle directamente a Tomás por WhatsApp para coordinar al instante:
+        <br><br>
+        <a href="${waFallback}" target="_blank" class="assistant-wa-card-btn">
+          <i class="fa-brands fa-whatsapp"></i> Escribir a Tomás por WhatsApp
+        </a>
+      </div>
+    `;
+    msgsContainer.appendChild(errDiv);
+    msgsContainer.scrollTop = msgsContainer.scrollHeight;
+  } finally {
+    isAssistantSending = false;
+  }
+}
+

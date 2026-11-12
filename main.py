@@ -647,51 +647,31 @@ async def admin_generate_content(payload: dict):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/api/admin/ai/whatsapp-reply")
-async def admin_ai_whatsapp(payload: dict):
-    message = payload.get("customer_message", "").strip()
-    product_title = payload.get("product_title", "").strip()
-    sender_jid = payload.get("sender_jid", "").strip()
+class AssistantChatRequest(BaseModel):
+    message: str
+    history: Optional[List[dict]] = []
+
+@app.post("/api/assistant/chat")
+async def store_assistant_chat(req: AssistantChatRequest):
+    message = req.message.strip()
     if not message:
-        raise HTTPException(status_code=400, detail="El mensaje del cliente no puede estar vacío.")
+        raise HTTPException(status_code=400, detail="El mensaje no puede estar vacío.")
     
     settings = get_settings()
     
-    # 1. Si la auto-respuesta está apagada en el panel, ignorar silenciosamente
-    if settings.get("whatsapp_auto_reply", "1") == "0":
-        return {"reply": None, "ignored": True, "reason": "auto_reply_disabled"}
-        
-    # 2. Si el remitente está en la lista de números familiares / ignorados, no responder
-    ignored_raw = settings.get("whatsapp_ignored_numbers", "")
-    if ignored_raw and sender_jid:
-        clean_jid = re.sub(r"\D", "", sender_jid)
-        for num in ignored_raw.split(","):
-            clean_num = re.sub(r"\D", "", num)
-            if clean_num and len(clean_num) >= 6 and (clean_num in clean_jid or clean_jid.endswith(clean_num)):
-                logger.info(f"WhatsApp mensaje ignorado por número personal excluido: {sender_jid}")
-                return {"reply": None, "ignored": True, "reason": "ignored_contact_number"}
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT id, title, category, sale_price, description, image_url, stock FROM products WHERE active = 1 ORDER BY id DESC")
+    catalog = [dict(r) for r in c.fetchall()]
+    conn.close()
     
-    # 3. Verificar si Tomás intervino manualmente (pausa humana activa para este chat)
-    if sender_jid and is_whatsapp_human_paused(sender_jid):
-        logger.info(f"WhatsApp auto-respuesta pausada por intervención humana para: {sender_jid}")
-        return {"reply": None, "ignored": True, "reason": "human_takeover_active"}
-    
-    try:
-        # Recuperar historial reciente para memoria conversacional
-        history = get_whatsapp_history(sender_jid, limit=8) if sender_jid else []
-        
-        from ai_service import generate_whatsapp_reply
-        res = generate_whatsapp_reply(message, product_title, settings, sender_jid=sender_jid, history=history)
-        
-        # Si se generó una respuesta comercial válida, registrar ambos mensajes en el historial
-        if res.get("reply") and not res.get("ignored") and sender_jid:
-            save_whatsapp_message(sender_jid, "user", message)
-            save_whatsapp_message(sender_jid, "assistant", res["reply"])
-            
-        return res
-    except Exception as e:
-        logger.error(f"Error generando respuesta de WhatsApp: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+    from ai_service import ask_store_assistant
+    return ask_store_assistant(message, req.history or [], settings, catalog)
+
+@app.post("/api/admin/ai/whatsapp-reply")
+async def admin_ai_whatsapp(payload: dict):
+    # Bot de WhatsApp en segundo plano desactivado permanentemente para proteger contactos personales.
+    return {"reply": None, "ignored": True, "reason": "whatsapp_bot_disabled"}
 
 @app.post("/api/admin/ai/whatsapp-human-takeover")
 async def admin_whatsapp_human_takeover(payload: dict):

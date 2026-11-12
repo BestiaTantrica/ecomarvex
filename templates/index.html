@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/style.css?v=13">
+  <link rel="stylesheet" href="/static/css/style.css?v=14">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   
   <!-- Metadatos Open Graph / Redes Sociales (WhatsApp, TikTok, Instagram, Facebook) -->
@@ -99,10 +99,9 @@
       <div class="product-card" data-category="{{ p.category }}" data-title="{{ p.title|lower }}" onclick="openProductModal({{ p.id }})">
         <div class="card-img-wrap">
           {% if p.image_url %}
-            <img src="{{ p.image_url }}" alt="{{ p.title }}" loading="lazy" decoding="async" onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.style.display='flex';">
-            <div class="img-placeholder" style="display:none;"><i class="fa-solid fa-bottle-droplet" style="font-size:2.5rem; color:#d97706;"></i><span style="font-size:0.8rem; margin-top:8px; color:#64748b; font-weight:600;">Fragancia de Autor</span></div>
+            <img src="{{ p.image_url }}" alt="{{ p.title }}" loading="lazy">
           {% else %}
-            <div class="img-placeholder"><i class="fa-solid fa-bottle-droplet" style="font-size:2.5rem; color:#d97706;"></i><span style="font-size:0.8rem; margin-top:8px; color:#64748b; font-weight:600;">Fragancia de Autor</span></div>
+            <div class="img-placeholder"><i class="fa-solid fa-image"></i></div>
           {% endif %}
           <span class="badge-cat">{{ p.category }}</span>
           {% if p.featured %}
@@ -528,6 +527,82 @@
     </div>
   </footer>
 
+  <!-- Botón Flotante Asesor Virtual IA -->
+  <button id="floatingAssistantBtn" class="floating-assistant" onclick="toggleStoreAssistant()" aria-label="Abrir Asesor Virtual IA">
+    <div class="floating-assistant-icon-wrap">
+      <i class="fa-solid fa-wand-magic-sparkles"></i>
+      <span class="assistant-online-dot"></span>
+    </div>
+    <span class="floating-assistant-text">Asesor IA</span>
+  </button>
+
+  <!-- Ventana Chat Asesor Virtual IA -->
+  <div id="storeAssistantDrawer" class="store-assistant-drawer" style="display: none;">
+    <div class="assistant-header">
+      <div class="assistant-header-info">
+        <div class="assistant-avatar">
+          <i class="fa-solid fa-gem"></i>
+        </div>
+        <div>
+          <h4>Asesor Virtual EcoMarvex</h4>
+          <span class="assistant-status"><i class="fa-solid fa-circle"></i> En línea • Preguntá lo que necesites</span>
+        </div>
+      </div>
+      <div class="assistant-header-actions">
+        <a id="assistantHeadWaBtn" href="https://wa.me/{{ settings.whatsapp_phone }}?text=Hola%20Tom%C3%A1s%21%20Vengo%20desde%20la%20tienda%20online" target="_blank" class="assistant-head-wa" title="Hablar con Tomás por WhatsApp">
+          <i class="fa-brands fa-whatsapp"></i> Tomás
+        </a>
+        <button class="assistant-close-btn" onclick="toggleStoreAssistant()" aria-label="Cerrar chat">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Cuerpo de mensajes -->
+    <div id="assistantMessages" class="assistant-messages">
+      <!-- Mensaje inicial de bienvenida -->
+      <div class="assistant-msg bot">
+        <div class="msg-bubble">
+          ¡Hola! 👋 Soy el asesor virtual de <strong>EcoMarvex</strong>.<br><br>
+          Estoy acá para ayudarte a elegir tu perfume ideal, explicarte las notas olfativas de cada fragancia o detallarte nuestras promociones y envíos.<br><br>
+          <strong>¿Qué te gustaría saber hoy?</strong>
+        </div>
+      </div>
+
+      <!-- Chips de preguntas sugeridas rápidas -->
+      <div id="assistantQuickChips" class="assistant-quick-chips">
+        <button type="button" class="quick-chip" onclick="askQuickPrompt('¿Qué promociones y descuentos tienen hoy?')">
+          ⚡ ¿Qué promociones tienen?
+        </button>
+        <button type="button" class="quick-chip" onclick="askQuickPrompt('Recomendame un perfume para hombre que dure todo el día')">
+          👑 Recomendame uno de hombre
+        </button>
+        <button type="button" class="quick-chip" onclick="askQuickPrompt('¿Qué opciones dulces o florales tienen para mujer?')">
+          💐 Recomendame uno de mujer
+        </button>
+        <button type="button" class="quick-chip" onclick="askQuickPrompt('¿Cómo funciona el envío gratis a todo el país?')">
+          📦 ¿Cómo es el envío gratis?
+        </button>
+        <button type="button" class="quick-chip chip-wa" onclick="askQuickPrompt('Quiero hablar directamente con Tomás por WhatsApp')">
+          📲 Hablar con Tomás por WhatsApp
+        </button>
+      </div>
+    </div>
+
+    <!-- Indicador de tipeo -->
+    <div id="assistantTyping" class="assistant-typing" style="display:none;">
+      <span></span><span></span><span></span> <em>Asesor escribiendo...</em>
+    </div>
+
+    <!-- Barra de entrada de texto -->
+    <form class="assistant-input-bar" onsubmit="handleAssistantSubmit(event)">
+      <input type="text" id="assistantInput" placeholder="Preguntá por un perfume, notas, envíos..." autocomplete="off">
+      <button type="submit" id="assistantSendBtn" aria-label="Enviar pregunta">
+        <i class="fa-solid fa-paper-plane"></i>
+      </button>
+    </form>
+  </div>
+
   <!-- Botón Flotante WhatsApp 24/7 con Mensaje Directo -->
   <a href="https://wa.me/{{ settings.whatsapp_phone }}?text=Hola!%20Quería%20hacer%20una%20consulta%20sobre%20los%20productos%20de%20EcoMarvex" target="_blank" class="floating-whatsapp" aria-label="Atención por WhatsApp">
     <i class="fa-brands fa-whatsapp"></i>
@@ -562,6 +637,6 @@
       shippingPolicyText: {{ (settings.shipping_policy_text or '')|tojson }}
     };
   </script>
-  <script src="/static/js/store.js?v=13"></script>
+  <script src="/static/js/store.js?v=14"></script>
 </body>
 </html>

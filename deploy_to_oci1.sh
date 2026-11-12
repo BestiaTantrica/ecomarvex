@@ -75,29 +75,14 @@ RestartSec=5
 WantedBy=multi-user.target
 SERVICE
 
-# 3.1 Configurar Servicio Systemd para WhatsApp Bot
-sudo tee /etc/systemd/system/whatsapp-bot.service > /dev/null << 'SERVICE'
-[Unit]
-Description=WhatsApp Bot 24/7 Bridge para EcoMarvex
-After=network.target tienda.service
-
-[Service]
-User=ubuntu
-WorkingDirectory=/home/ubuntu/tienda_online/whatsapp_bridge
-ExecStart=/usr/bin/node index.js
-Restart=always
-RestartSec=5
-Environment=NODE_ENV=production
-
-[Install]
-WantedBy=multi-user.target
-SERVICE
+# 3.1 WhatsApp Bot Bridge DESACTIVADO (para evitar respuestas a contactos personales de WhatsApp)
+# La asistencia inteligente ahora funciona en la web (Chatbot Asesor Virtual) derivando a WhatsApp.
+sudo systemctl stop whatsapp-bot 2>/dev/null || true
+sudo systemctl disable whatsapp-bot 2>/dev/null || true
 
 sudo systemctl daemon-reload
 sudo systemctl enable --now tienda
 sudo systemctl restart tienda
-sudo systemctl enable --now whatsapp-bot
-sudo systemctl restart whatsapp-bot
 
 # 4. Configurar Nginx Reverse Proxy (con soporte SSL LetsEncrypt si existe)
 if sudo test -d "/etc/letsencrypt/live/ecomarvex.com"; then

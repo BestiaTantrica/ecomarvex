@@ -1802,4 +1802,395 @@ body {
   line-height: 1.35;
 }
 
+/* ===================================================
+   ASESOR VIRTUAL IA (CHATBOT EN LA WEB)
+   =================================================== */
+.floating-assistant {
+  position: fixed;
+  bottom: 92px;
+  right: 24px;
+  background: linear-gradient(135deg, #0284c7 0%, #6366f1 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 9999px;
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(99, 102, 241, 0.4);
+  z-index: 900;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s;
+  font-family: inherit;
+}
+.floating-assistant:hover {
+  transform: scale(1.06);
+  box-shadow: 0 12px 30px rgba(99, 102, 241, 0.55);
+}
+.floating-assistant-icon-wrap {
+  position: relative;
+  font-size: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.assistant-online-dot {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  background: #22c55e;
+  border: 1.5px solid #ffffff;
+  border-radius: 50%;
+}
+.floating-assistant-text {
+  font-weight: 700;
+  font-size: 0.88rem;
+  letter-spacing: 0.2px;
+}
+
+/* Ventana Drawer del Chatbot */
+.store-assistant-drawer {
+  position: fixed;
+  bottom: 24px;
+  right: 94px;
+  width: 390px;
+  max-width: calc(100vw - 32px);
+  height: 590px;
+  max-height: calc(100vh - 100px);
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.2), 0 0 0 1px rgba(226, 232, 240, 0.9);
+  display: flex;
+  flex-direction: column;
+  z-index: 1000;
+  overflow: hidden;
+  animation: assistantFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes assistantFadeIn {
+  from { opacity: 0; transform: translateY(18px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.assistant-header {
+  background: #0f172a;
+  color: #ffffff;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #1e293b;
+}
+.assistant-header-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.assistant-avatar {
+  width: 38px;
+  height: 38px;
+  background: linear-gradient(135deg, #0284c7, #6366f1);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  color: white;
+}
+.assistant-header-info h4 {
+  font-size: 0.92rem;
+  font-weight: 700;
+  margin: 0;
+  color: #ffffff;
+}
+.assistant-status {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.assistant-status i {
+  color: #22c55e;
+  font-size: 0.55rem;
+}
+.assistant-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.assistant-head-wa {
+  background: #25d366;
+  color: #ffffff;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.2s;
+}
+.assistant-head-wa:hover {
+  background: #1eb956;
+}
+.assistant-close-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 1.1rem;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+  transition: color 0.2s, background 0.2s;
+}
+.assistant-close-btn:hover {
+  color: #ffffff;
+  background: #1e293b;
+}
+
+/* Mensajes */
+.assistant-messages {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #f8fafc;
+}
+.assistant-msg {
+  display: flex;
+  flex-direction: column;
+  max-width: 88%;
+}
+.assistant-msg.bot {
+  align-self: flex-start;
+}
+.assistant-msg.user {
+  align-self: flex-end;
+}
+.assistant-msg.bot .msg-bubble {
+  background: #ffffff;
+  color: #1e293b;
+  padding: 12px 14px;
+  border-radius: 16px 16px 16px 4px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  border: 1px solid #e2e8f0;
+  word-break: break-word;
+}
+.assistant-msg.user .msg-bubble {
+  background: #0284c7;
+  color: #ffffff;
+  padding: 10px 14px;
+  border-radius: 16px 16px 4px 16px;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+/* Cards de productos recomendados dentro del chat */
+.assistant-products-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.assistant-prod-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 8px 10px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.03);
+}
+.assistant-prod-card img {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #f1f5f9;
+}
+.assistant-prod-card-info {
+  flex: 1;
+  min-width: 0;
+}
+.assistant-prod-card-info strong {
+  display: block;
+  font-size: 0.8rem;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.assistant-prod-card-info span {
+  font-size: 0.78rem;
+  color: #0284c7;
+  font-weight: 700;
+}
+.assistant-prod-card-btn {
+  background: #0f172a;
+  color: #ffffff;
+  border: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+.assistant-prod-card-btn:hover {
+  background: #0284c7;
+}
+
+/* Botón de derivación a WhatsApp en cada mensaje */
+.assistant-wa-card-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  background: #25d366;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: 8px;
+  text-decoration: none;
+  box-shadow: 0 2px 6px rgba(37, 211, 102, 0.25);
+  transition: background 0.2s, transform 0.15s;
+}
+.assistant-wa-card-btn:hover {
+  background: #1eb956;
+  transform: translateY(-1px);
+}
+
+/* Chips de preguntas rápidas */
+.assistant-quick-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.quick-chip {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  padding: 7px 12px;
+  border-radius: 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.quick-chip:hover {
+  background: #f1f5f9;
+  border-color: #0284c7;
+  color: #0284c7;
+  transform: translateX(2px);
+}
+.quick-chip.chip-wa {
+  border-color: #86efac;
+  color: #166534;
+  background: #f0fdf4;
+}
+.quick-chip.chip-wa:hover {
+  background: #dcfce7;
+}
+
+/* Indicador de tipeo */
+.assistant-typing {
+  padding: 8px 16px;
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: #64748b;
+  border-top: 1px solid #f1f5f9;
+}
+.assistant-typing span {
+  width: 6px;
+  height: 6px;
+  background: #94a3b8;
+  border-radius: 50%;
+  animation: typingBounce 1s infinite alternate;
+}
+.assistant-typing span:nth-child(2) { animation-delay: 0.2s; }
+.assistant-typing span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes typingBounce {
+  from { transform: translateY(0); opacity: 0.4; }
+  to { transform: translateY(-4px); opacity: 1; }
+}
+
+/* Barra de entrada */
+.assistant-input-bar {
+  padding: 10px 14px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.assistant-input-bar input {
+  flex: 1;
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+  padding: 9px 16px;
+  font-size: 0.85rem;
+  outline: none;
+  transition: border-color 0.2s;
+  font-family: inherit;
+}
+.assistant-input-bar input:focus {
+  border-color: #0284c7;
+}
+.assistant-input-bar button {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: #0284c7;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.15s;
+}
+.assistant-input-bar button:hover {
+  background: #0369a1;
+  transform: scale(1.05);
+}
+
+/* Adaptación móvil */
+@media (max-width: 768px) {
+  .floating-assistant {
+    bottom: 146px;
+    right: 16px;
+    padding: 8px 14px;
+    font-size: 0.82rem;
+  }
+}
+@media (max-width: 600px) {
+  .store-assistant-drawer {
+    bottom: 0;
+    right: 0;
+    left: 0;
+    width: 100%;
+    max-width: 100%;
+    height: 90vh;
+    max-height: 90vh;
+    border-radius: 20px 20px 0 0;
+  }
+}
+
+
 
