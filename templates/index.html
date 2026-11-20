@@ -35,6 +35,11 @@
     </div>
   </div>
 
+  <!-- Banner Dinámico de Recomendación de Asociado -->
+  <div id="referredBanner" style="display:none; background:#ecfdf5; border-bottom:1px solid #a7f3d0; color:#065f46; padding:8px 16px; text-align:center; font-size:0.88rem; font-weight:600;">
+    <i class="fa-solid fa-user-check"></i> Estás navegando la tienda recomendada por <span id="referredCodeName" style="text-decoration:underline; font-weight:700;"></span>. ¡Bienvenido/a!
+  </div>
+
   <!-- Top Bar -->
   <div class="top-bar">
     <div class="container top-bar-content">
@@ -92,6 +97,26 @@
     {% endfor %}
   </section>
 
+  <!-- Banner Consulta Especial a Laboratorio -->
+  <section class="container" style="margin-bottom: 24px;">
+    <div style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%); color: #ffffff; border-radius: 16px; padding: 22px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.12);">
+      <div style="max-width: 680px;">
+        <span style="display: inline-block; background: rgba(255,255,255,0.15); color: #fde047; font-size: 0.8rem; font-weight: 700; padding: 4px 10px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
+          <i class="fa-solid fa-flask-vial"></i> Consulta Especial a Laboratorio
+        </span>
+        <h2 style="font-size: 1.3rem; font-weight: 800; margin: 0 0 6px 0; color: #fff;">¿Buscás una fragancia particular que no ves en el catálogo?</h2>
+        <p style="font-size: 0.92rem; color: #cbd5e1; margin: 0; line-height: 1.5;">
+          No somos fabricantes directos, pero trabajamos junto a un laboratorio especializado con amplia variedad de fórmulas Type. Si buscás un modelo o perfume en particular, consultanos sin compromiso: te averiguamos si el laboratorio dispone de la fórmula y te confirmamos disponibilidad y tiempo estimado de entrega.
+        </p>
+      </div>
+      <div>
+        <a href="https://wa.me/{{ settings.whatsapp_phone }}?text=¡Hola%20EcoMarvex!%20Quería%20consultarles%20si%20el%20laboratorio%20dispone%20de%20la%20fórmula%20a%20pedido%20para%20el%20perfume:%20...%20¿Podrán%20averiguarme%20si%20se%20puede%20hacer%20y%20el%20tiempo%20estimado%20de%20entrega?" target="_blank" style="display: inline-flex; align-items: center; gap: 8px; background: #22c55e; color: #ffffff; padding: 12px 20px; border-radius: 10px; font-weight: 700; font-size: 0.95rem; text-decoration: none; box-shadow: 0 3px 10px rgba(34,197,94,0.3); transition: transform 0.2s;">
+          <i class="fa-brands fa-whatsapp" style="font-size: 1.25rem;"></i> Consultar por WhatsApp
+        </a>
+      </div>
+    </div>
+  </section>
+
   <!-- Catálogo de Productos -->
   <main class="container catalog-section">
     <div id="productsGrid" class="products-grid">
@@ -104,7 +129,11 @@
             <div class="img-placeholder"><i class="fa-solid fa-image"></i></div>
           {% endif %}
           <span class="badge-cat">{{ p.category }}</span>
-          {% if p.featured %}
+          {% if '7 a 15' in (p.dispatch_time or '') or 'Rosario' in (p.shipping_origin or '') %}
+            <span class="badge-featured" style="background:#f59e0b; color:#fff;">⏳ A Pedido (7-15 días aprox.)</span>
+          {% elif p.stock == 0 %}
+            <span class="badge-featured" style="background:#ef4444; color:#fff;">Agotado en mano</span>
+          {% elif p.featured %}
             <span class="badge-featured">⭐ Destacado</span>
           {% endif %}
           <span class="quick-view-badge">
@@ -129,15 +158,25 @@
           </div>
           <div class="card-footer" onclick="event.stopPropagation()">
             <span class="stock-info">
-              {% if p.stock == 1 %}
-                <i class="fa-solid fa-fire" style="color:#d97706;"></i> <strong style="color:#b45309;">¡Última unidad!</strong>
+              {% if '7 a 15' in (p.dispatch_time or '') or 'Rosario' in (p.shipping_origin or '') %}
+                <i class="fa-solid fa-hourglass-half" style="color:#d97706;"></i> <strong style="color:#b45309;">Por Encargo (7-15 días aprox.)</strong>
+              {% elif p.stock == 0 %}
+                <i class="fa-solid fa-circle-xmark" style="color:#ef4444;"></i> <strong style="color:#dc2626;">Sin stock inmediato</strong>
+              {% elif p.stock == 1 %}
+                <i class="fa-solid fa-fire" style="color:#d97706;"></i> <strong style="color:#b45309;">¡Última unidad en mano!</strong>
               {% else %}
-                <i class="fa-solid fa-circle-check"></i> Stock disponible ({{ p.stock }})
+                <i class="fa-solid fa-circle-check" style="color:#10b981;"></i> Stock en mano ({{ p.stock }})
               {% endif %}
             </span>
+            {% if '7 a 15' in (p.dispatch_time or '') or 'Rosario' in (p.shipping_origin or '') or p.stock == 0 %}
+            <a class="add-to-cart-btn" style="background:#16a34a; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:6px;" href="https://wa.me/{{ settings.whatsapp_phone }}?text=¡Hola%20EcoMarvex!%20Quiero%20encargar%20a%20pedido%20el%20perfume%20{{ p.title|urlencode }}%20(50ml%20EDP)%20con%20plazo%20estimado%20de%207%20a%2015%20días%20(envío%20desde%20Rosario)." target="_blank">
+              <i class="fa-brands fa-whatsapp"></i> Encargar
+            </a>
+            {% else %}
             <button class="add-to-cart-btn" onclick="event.stopPropagation(); addToCart({{ p.id }}, '{{ p.title|replace("'", "\\'") }}', {{ p.sale_price }}, '{{ p.image_url }}', '{{ p.shipping_origin or "Stock Inmediato" }}', '{{ p.supplier_name or "EcoMarvex (Stock Propio)" }}')">
-              <i class="fa-solid fa-plus"></i> Agregar
+              <i class="fa-solid fa-plus"></i> Comprar
             </button>
+            {% endif %}
           </div>
         </div>
       </div>
@@ -504,6 +543,26 @@
     </div>
   </section>
 
+  <!-- Sección Convocatoria Red de Asociados / Revendedores -->
+  <section class="container" style="margin: 2.5rem auto 1.5rem auto;">
+    <div style="background: linear-gradient(135deg, #064e3b 0%, #047857 100%); color: #ffffff; border-radius: 16px; padding: 26px 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; box-shadow: 0 4px 18px rgba(6,78,59,0.2);">
+      <div style="max-width: 660px;">
+        <span style="display: inline-block; background: rgba(255,255,255,0.2); color: #a7f3d0; font-size: 0.8rem; font-weight: 700; padding: 4px 10px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
+          <i class="fa-solid fa-users-viewfinder"></i> Oportunidad de Ingresos
+        </span>
+        <h3 style="font-size: 1.35rem; font-weight: 800; margin: 0 0 6px 0; color: #fff;">¿Querés generar un ingreso extra desde tu celular?</h3>
+        <p style="font-size: 0.92rem; color: #e2e8f0; margin: 0; line-height: 1.5;">
+          Sumate como <strong>Asociado de Ventas</strong> de EcoMarvex y ganá comisiones directas recomendando nuestros perfumes y productos propios. Sin inversión previa ni comprar stock: te damos el catálogo digital listo con fotos y nosotros nos encargamos de preparar y despachar cada pedido. Cobrás tu comisión directo a tu Alias o CBU.
+        </p>
+      </div>
+      <div>
+        <a href="https://wa.me/{{ settings.whatsapp_phone }}?text=¡Hola%20Tomás!%20Vi%20en%20ecomarvex.com%20la%20propuesta%20de%20sumarme%20como%20Asociado%20de%20Ventas%20para%20ganar%20comisiones.%20¿Me%20contás%20cómo%20funciona%20para%20empezar?" target="_blank" style="display: inline-flex; align-items: center; gap: 8px; background: #10b981; color: #ffffff; padding: 13px 22px; border-radius: 10px; font-weight: 700; font-size: 0.95rem; text-decoration: none; box-shadow: 0 4px 12px rgba(16,185,129,0.35); transition: transform 0.2s;">
+          <i class="fa-brands fa-whatsapp" style="font-size: 1.25rem;"></i> Sumarme como Asociado
+        </a>
+      </div>
+    </div>
+  </section>
+
   <!-- Footer -->
   <footer class="footer">
     <div class="container footer-content">
@@ -517,7 +576,8 @@
         <p><i class="fa-solid fa-lock"></i> Pagos encriptados punto a punto</p>
       </div>
       <div class="footer-col">
-        <h4>Alianzas y Acceso</h4>
+        <h4>Alianzas y Red de Ventas</h4>
+        <p><a href="https://wa.me/{{ settings.whatsapp_phone }}?text=¡Hola!%20Quería%20información%20para%20sumarme%20como%20asociado%20de%20ventas" target="_blank" style="color: #cbd5e1; text-decoration: none; font-size: 0.85rem;"><i class="fa-solid fa-users-line"></i> Red de Asociados (Comisiones)</a></p>
         <p><a href="https://portaltarotmistico.com" target="_blank" rel="noopener" style="color: #cbd5e1; text-decoration: none; font-size: 0.85rem;"><i class="fa-solid fa-moon"></i> Portal Tarot Místico</a></p>
         <a href="/admin" class="admin-link"><i class="fa-solid fa-lock"></i> Panel Administrador</a>
       </div>

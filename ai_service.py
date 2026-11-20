@@ -406,7 +406,9 @@ STORE_INBOUND_KEYWORDS = [
     "transferencia", "alias", "cbu", "mercadopago", "mercado pago", "descuento", "10%",
     "orden", "pedido", "comprobante", "pago", "abonar", "retiro", "juntada", "encuentro", "reunion",
     # Redes y Anuncios
-    "anuncio", "publicacion", "publicación", "video", "reel", "reels", "tiktok", "estado", "historia", "vi el", "vi tu", "vengo de"
+    "anuncio", "publicacion", "publicación", "video", "reel", "reels", "tiktok", "estado", "historia", "vi el", "vi tu", "vengo de",
+    # Red de Asociados y Revendedores
+    "asociado", "asociados", "asociada", "revendedor", "revendedores", "revendedora", "revender", "comision", "comisiones", "ingreso extra", "ganar plata", "vender"
 ]
 
 def is_store_related_message(text: str) -> bool:
@@ -428,8 +430,8 @@ def should_ignore_message(text: str) -> Tuple[bool, str]:
         if not is_store_related_message(t):
             return True, "external_social_share"
             
-    # 3. Temas totalmente ajenos / animales / agro / inmuebles / familia / proveedores
-    out_of_scope_words = ["gallina", "gallinas", "pollo", "pollos", "tractor", "campo", "inmueble", "departamento", "auto", "camioneta", "moto", "alquiler", "asado", "partido", "futbol", "nenas", "colegio", "mama", "papa", "abuela", "nonna"]
+    # 3. Temas totalmente ajenos / animales / inmuebles / familia / proveedores
+    out_of_scope_words = ["gallina", "gallinas", "pollo", "pollos", "tractor", "inmueble", "departamento", "auto", "camioneta", "moto", "alquiler", "asado", "partido", "futbol", "nenas", "colegio", "mama", "papa", "abuela", "nonna"]
     if any(re.search(r'\b' + re.escape(w) + r'\b', t) for w in out_of_scope_words):
         return True, "out_of_scope_topic"
         
@@ -567,6 +569,14 @@ REGLAS ESTRICTAS DE REDACCIÓN (HUMANO, VENDEDOR Y CERO ROBOT):
 5. DATOS BANCARIOS (CBU/ALIAS): SOLO pásalos si el cliente pregunta expresamente *"cómo te pago"*, *"pásame el CBU"*, *"quiero transferir"* o confirma que se lo reserve.
 6. CIERRE DE VENTA: Remata siempre con una pregunta natural para ayudarlo a definir (ej: "¿Te gustaría que te lo reserve?", "¿Querés que te pase los datos para transferir o preferís con tarjeta en la web?").
 7. EXTENSIÓN: Máximo 2 a 4 líneas cortas. Natural, sin sonar a bot corporativo.
+8. CONSULTAS SOBRE ASOCIADOS / REVENDEDORES / COMISIONES:
+   Si el cliente o interesado pregunta por sumarse como asociado, revendedor o ganar comisiones:
+   Explícale con calidez que en EcoMarvex abrimos cupos para vender fragancias desde el celular con comisión directa por cada venta.
+   - Sin inversión inicial ni compra previa de stock.
+   - Cuentan con catálogo digital con fotos y su link personal de recomendación.
+   - Ganan 15% de comisión (aprox $4.000 por perfume) que se transfiere por Mercado Pago o transferencia por cada pedido confirmado.
+   - Nosotros despachamos y nos encargamos de todo el empaque.
+   Dile que Tomás o el equipo se pondrá en contacto a la brevedad para pasarle su link y el catálogo para que empiece.
 
 Devuelve únicamente el texto del mensaje listo para enviar al cliente.
 """

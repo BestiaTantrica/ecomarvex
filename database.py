@@ -72,7 +72,48 @@ def init_db():
         total REAL NOT NULL,
         estimated_profit REAL DEFAULT 0.0,
         notes TEXT,
-        created_at TEXT
+        created_at TEXT,
+        referral_code TEXT DEFAULT ''
+    )
+    """)
+    
+    # Migraciones seguras para orders
+    for col, col_def in [
+        ("referral_code", "TEXT DEFAULT ''")
+    ]:
+        try:
+            c.execute(f"ALTER TABLE orders ADD COLUMN {col} {col_def}")
+        except Exception:
+            pass
+
+    # Tabla de Asociados de Ventas & Comisiones
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS associates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        code TEXT UNIQUE NOT NULL,
+        commission_type TEXT DEFAULT 'percentage',
+        commission_rate REAL DEFAULT 15.0,
+        fixed_amount REAL DEFAULT 4000.0,
+        payment_info TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        status TEXT DEFAULT 'activo',
+        created_at TEXT NOT NULL
+    )
+    """)
+    c.execute("CREATE INDEX IF NOT EXISTS idx_associates_code ON associates(code)")
+
+    # Tabla de Liquidaciones / Pagos de Comisiones a Asociados
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS associate_payouts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        associate_id INTEGER NOT NULL,
+        amount REAL NOT NULL,
+        notes TEXT DEFAULT '',
+        paid_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(associate_id) REFERENCES associates(id)
     )
     """)
     
@@ -102,6 +143,8 @@ def init_db():
         "bank_transfer_discount_pct": "10",
         "shipping_policy_text": "Envío a convenir / a cargo del comprador (Andreani o Correo Argentino a domicilio o sucursal)",
         "currency_symbol": "$",
+        "associate_default_commission_pct": "15",
+        "associate_default_fixed_commission": "4000",
         "gemini_api_key": os.getenv("GEMINI_API_KEY", ""),
         "gemini_api_key_backup": "",
         "dropsheable_api_token": "",

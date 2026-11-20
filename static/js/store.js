@@ -337,6 +337,8 @@ async function submitOrder(e) {
     province = province || "Buenos Aires";
   }
 
+  const referralCode = localStorage.getItem('ecomarvex_ref') || sessionStorage.getItem('ecomarvex_ref') || '';
+
   const payload = {
     customer_name: document.getElementById('custName').value.trim(),
     customer_phone: document.getElementById('custPhone').value.trim(),
@@ -347,7 +349,8 @@ async function submitOrder(e) {
     shipping_postal_code: zip,
     payment_method: document.querySelector('input[name="payMethod"]:checked').value,
     notes: (document.getElementById('orderNotes') ? document.getElementById('orderNotes').value.trim() : '') + (shippingMode === 'juntada' ? ' [Modalidad: Juntada entre amigos / Retiro en mano]' : ' [Modalidad: Envío por Correo / Andreani]'),
-    items: cart.map(it => ({ product_id: it.id, quantity: it.quantity }))
+    items: cart.map(it => ({ product_id: it.id, quantity: it.quantity })),
+    referral_code: referralCode
   };
 
   try {
@@ -484,6 +487,22 @@ function closeSuccessModal() {
 
 function checkUrlParams() {
   const params = new URLSearchParams(window.location.search);
+  const refParam = params.get('ref');
+  if (refParam && refParam.trim()) {
+    const cleanRef = refParam.trim().toLowerCase();
+    localStorage.setItem('ecomarvex_ref', cleanRef);
+    sessionStorage.setItem('ecomarvex_ref', cleanRef);
+  }
+
+  // Mostrar banner de referido si existe
+  const activeRef = localStorage.getItem('ecomarvex_ref');
+  const banner = document.getElementById('referredBanner');
+  const nameEl = document.getElementById('referredCodeName');
+  if (activeRef && banner && nameEl) {
+    nameEl.innerText = activeRef;
+    banner.style.display = 'block';
+  }
+
   const successOrder = params.get('order_success');
   if (successOrder) {
     alert(`¡Gracias por tu pago! Tu orden ${successOrder} fue aprobada con éxito.`);
@@ -602,8 +621,17 @@ async function openProductModal(productId) {
   // Botón directo a WhatsApp para consultar
   if (waBtn) {
     const phone = (window.STORE_CONFIG && window.STORE_CONFIG.whatsappPhone) || '5491100000000';
-    const text = encodeURIComponent(`¡Hola! Quería consultar por el producto "${p.title}" ($${salePrice.toLocaleString('es-AR')}) que vi en EcoMarvex.`);
-    waBtn.href = `https://wa.me/${phone}?text=${text}`;
+    let msg = `¡Hola! Quería consultar por el producto "${p.title}" ($${salePrice.toLocaleString('es-AR')}) que vi en EcoMarvex.`;
+    if (p.dispatch_time && (p.dispatch_time.includes('7 a 15') || p.dispatch_time.includes('Rosario'))) {
+      msg = `¡Hola EcoMarvex! Quiero encargar a pedido el perfume "${p.title}" (50ml EDP) con plazo estimado de 7 a 15 días (envío desde Rosario).`;
+    } else if (p.stock === 0) {
+      msg = `¡Hola EcoMarvex! Vi que el perfume "${p.title}" no tiene stock inmediato. ¿Se puede encargar a pedido?`;
+    }
+    const refCode = localStorage.getItem('ecomarvex_ref') || sessionStorage.getItem('ecomarvex_ref');
+    if (refCode) {
+      msg += ` (Recomendado por asociado: ${refCode})`;
+    }
+    waBtn.href = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
   }
 
   // Abrir Modal

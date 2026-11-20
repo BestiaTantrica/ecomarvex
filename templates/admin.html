@@ -73,8 +73,8 @@
         <button class="nav-item" onclick="switchTab('settings')">
           <i class="fa-solid fa-gear"></i> Datos de Pago & Tienda
         </button>
-        <button class="nav-item" onclick="switchTab('dropsheable')" style="opacity:0.6; font-size:0.85rem;">
-          <i class="fa-solid fa-boxes-packing"></i> Mayoristas (Opcional)
+        <button class="nav-item" onclick="switchTab('associates')">
+          <i class="fa-solid fa-users-line" style="color:#10b981;"></i> Red de Asociados (Comisiones)
         </button>
       </nav>
       <div class="sidebar-footer">
@@ -142,7 +142,10 @@
             <h2>Gestión de Pedidos & Carritos</h2>
             <p style="color:#64748b; font-size:0.85rem; margin-top:2px;">Distingue al instante entre ventas pagadas para despachar y carritos abandonados para recuperar.</p>
           </div>
-          <button class="btn-secondary" onclick="loadOrders()"><i class="fa-solid fa-rotate"></i> Actualizar</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-primary" onclick="openManualSaleModal()" style="background:#16a34a;"><i class="fa-solid fa-hand-holding-dollar"></i> + Registrar Venta Manual</button>
+            <button class="btn-secondary" onclick="loadOrders()"><i class="fa-solid fa-rotate"></i> Actualizar</button>
+          </div>
         </div>
 
         <!-- Barra de Filtros: Todos / Pagados / Carritos Abandonados -->
@@ -432,161 +435,183 @@
         </div>
       </section>
 
-      <!-- TAB: DROPSHEABLE HUB -->
-      <section id="tabDropsheable" class="tab-pane">
-        <!-- Banner de Conexión en Vivo API REST -->
-        <div class="dsh-live-banner">
-          <div>
-            <div style="display:flex; align-items:center; gap:12px; margin-bottom:6px; flex-wrap:wrap;">
-              <h2 style="margin:0; font-size:1.5rem; font-weight:800;">Dropsheable Argentina — Hub Mayorista en Vivo</h2>
-              <span id="dshLiveConnectionBadge" class="dsh-live-badge">
-                <span class="dsh-pulse"></span>
-                <span>API Conectada</span>
+      <!-- TAB: RED DE ASOCIADOS & COMISIONES -->
+      <section id="tabAssociates" class="tab-pane">
+        <!-- Banner Superior del Programa -->
+        <div style="background: linear-gradient(135deg, #064e3b 0%, #047857 100%); color:white; border-radius:14px; padding:24px; margin-bottom:24px; box-shadow:0 4px 15px rgba(4,120,87,0.15);">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;">
+            <div style="max-width:700px;">
+              <span style="background:rgba(255,255,255,0.2); padding:4px 10px; border-radius:20px; font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">
+                <i class="fa-solid fa-users-viewfinder"></i> Red de Ventas por Comisión
               </span>
+              <h2 style="margin:8px 0 6px 0; font-size:1.6rem; font-weight:800; color:white;">Programa de Asociados & Revendedores</h2>
+              <p style="margin:0; font-size:0.92rem; opacity:0.95; line-height:1.5;">
+                Sumá personas que vendan desde su celular recomendando nuestros perfumes y productos propios. Cada asociado recibe su enlace personal (<code>ecomarvex.com/?ref=nombre</code>), difunde fotos por WhatsApp o Instagram y gana comisión directa por cada venta concretada. Vos despachás y cobrás seguro, ellos cobran su comisión.
+              </p>
             </div>
-            <p style="margin:0; font-size:0.92rem; opacity:0.92;">
-              Integración oficial directa con <a href="https://dropsheable.com.ar" target="_blank" style="color:white; text-decoration:underline;">dropsheable.com.ar</a>. Consultá productos mayoristas, stock de depósitos argentinos e importalos a tu tienda en 1 clic.
-            </p>
-            <div class="dsh-meta-chips">
-              <span class="dsh-chip"><i class="fa-solid fa-user-tag"></i> Minorista: <strong>MinSeller #4754</strong></span>
-              <span class="dsh-chip"><i class="fa-solid fa-plug"></i> Integración: <strong>EcoMarvex (ID #7)</strong></span>
-              <span class="dsh-chip"><i class="fa-solid fa-server"></i> API: <strong>v1 (REST /frontv2)</strong></span>
-              <span class="dsh-chip"><i class="fa-solid fa-truck-fast"></i> Envíos: <strong>Andreani / Correo Arg</strong></span>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="btn-primary" onclick="openAssociateModal()" style="background:#ffffff; color:#065f46; font-weight:800; box-shadow:0 3px 8px rgba(0,0,0,0.15);">
+                <i class="fa-solid fa-user-plus"></i> + Nuevo Asociado
+              </button>
+              <button class="btn-primary" onclick="document.getElementById('promoKitSection').scrollIntoView({behavior:'smooth'})" style="background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.4); backdrop-filter:blur(6px);">
+                <i class="fa-solid fa-bullhorn"></i> Kit de Convocatoria
+              </button>
             </div>
-          </div>
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button class="btn-primary" onclick="checkDropsheableLiveConnection()" style="background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.4); backdrop-filter:blur(6px);">
-              <i class="fa-solid fa-rotate"></i> Probar Conexión
-            </button>
-            <button class="btn-primary" onclick="syncDropsheableStock()" style="background:#10b981; border:none; box-shadow:0 4px 10px rgba(16,185,129,0.3);">
-              <i class="fa-solid fa-arrows-rotate"></i> Sincronizar Stock
-            </button>
           </div>
         </div>
 
-        <!-- Catálogo Mayorista en Vivo & Importador de 1 Clic -->
+        <!-- Tarjetas de Métricas del Programa -->
+        <div class="stats-grid" style="margin-bottom:24px;">
+          <div class="stat-card">
+            <div class="stat-icon" style="background:#ecfdf5; color:#059669;"><i class="fa-solid fa-users"></i></div>
+            <div class="stat-data">
+              <span class="stat-label">Asociados Activos</span>
+              <span class="stat-value" id="assocCount">0</span>
+              <small class="stat-sub">Vendedores registrados</small>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon" style="background:#eff6ff; color:#2563eb;"><i class="fa-solid fa-bag-shopping"></i></div>
+            <div class="stat-data">
+              <span class="stat-label">Ventas por Recomendación</span>
+              <span class="stat-value" id="assocTotalSales">$0</span>
+              <small class="stat-sub" id="assocTotalOrdersCount">0 pedidos confirmados</small>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon" style="background:#fef3c7; color:#d97706;"><i class="fa-solid fa-hand-holding-dollar"></i></div>
+            <div class="stat-data">
+              <span class="stat-label">Comisiones Generadas</span>
+              <span class="stat-value" id="assocTotalEarned">$0</span>
+              <small class="stat-sub">Comisión total calculada</small>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon" style="background:#fee2e2; color:#dc2626;"><i class="fa-solid fa-clock-rotate-left"></i></div>
+            <div class="stat-data">
+              <span class="stat-label">Saldo a Liquidar</span>
+              <span class="stat-value" id="assocPendingPayout" style="color:#dc2626;">$0</span>
+              <small class="stat-sub">Pendiente de transferencia</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- Kit de Convocatoria Rápida para Reclutar Vendedores -->
+        <div id="promoKitSection" class="card" style="margin-bottom:24px; border-left:4px solid #10b981;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+            <div>
+              <h3 style="color:#065f46; margin:0;"><i class="fa-solid fa-bullhorn"></i> Kit de Difusión & Convocatoria de Asociados</h3>
+              <p class="card-hint">Copiá estos mensajes con 1 clic para enviar por WhatsApp a amigos, grupos o publicar en estados e historias.</p>
+            </div>
+            <span class="status-pill" style="background:#d1fae5; color:#065f46; font-weight:700;"><i class="fa-solid fa-bolt"></i> Listo para Copiar</span>
+          </div>
+
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">
+            <!-- Opción 1: WhatsApp Directo -->
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <strong style="color:#1e293b; font-size:0.92rem;"><i class="fa-brands fa-whatsapp" style="color:#22c55e;"></i> Mensaje Directo para WhatsApp</strong>
+                  <span style="font-size:0.75rem; background:#e2e8f0; color:#475569; padding:2px 6px; border-radius:4px;">Amigos / Conocidos</span>
+                </div>
+                <div id="copyKitDirect" style="font-size:0.85rem; color:#334155; line-height:1.5; white-space:pre-wrap; background:white; padding:12px; border-radius:6px; border:1px solid #cbd5e1; max-height:160px; overflow-y:auto;">👋 ¡Hola! Te cuento algo rápido: abrimos en EcoMarvex un programa de asociados para vender fragancias desde el celular y ganar comisión directa por cada pedido. 📲✨
+
+No tenés que poner ni un peso ni comprar stock. Tenemos más de 90 perfumes en catálogo con fotos listas. Vos compartís el catálogo o tu link, y por cada perfume vendido te llevás tu comisión en mano o por transferencia (aprox $4.000 por perfume). 💸
+
+¿Te interesa que te pase el catálogo digital y tu link para probar?</div>
+              </div>
+              <button class="btn-sm-action" onclick="copyKitText('copyKitDirect', this)" style="margin-top:12px; align-self:flex-start; background:#10b981; color:white;">
+                <i class="fa-solid fa-copy"></i> Copiar Mensaje
+              </button>
+            </div>
+
+            <!-- Opción 2: Historias / Estados -->
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <strong style="color:#1e293b; font-size:0.92rem;"><i class="fa-brands fa-instagram" style="color:#e1306c;"></i> Estados & Historias</strong>
+                  <span style="font-size:0.75rem; background:#e2e8f0; color:#475569; padding:2px 6px; border-radius:4px;">Redes Sociales</span>
+                </div>
+                <div id="copyKitSocial" style="font-size:0.85rem; color:#334155; line-height:1.5; white-space:pre-wrap; background:white; padding:12px; border-radius:6px; border:1px solid #cbd5e1; max-height:160px; overflow-y:auto;">🚨 ¿Buscás generar un ingreso extra desde tu celular? 📲
+
+Sumate a la red de asociados de EcoMarvex: vendé fragancias de primera línea y ganá comisión directa por cada pedido. 💸
+
+✅ Sin inversión previa ni comprar stock
+✅ Catálogo digital completo con fotos listo para compartir
+✅ Cobrás tu comisión en el acto por transferencia bancaria o Mercado Pago
+
+Escribime al privado y te cuento cómo empezar hoy mismo! 💬</div>
+              </div>
+              <button class="btn-sm-action" onclick="copyKitText('copyKitSocial', this)" style="margin-top:12px; align-self:flex-start; background:#e1306c; color:white;">
+                <i class="fa-solid fa-copy"></i> Copiar Mensaje
+              </button>
+            </div>
+
+            <!-- Opción 3: Bienvenida para el Asociado -->
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <strong style="color:#1e293b; font-size:0.92rem;"><i class="fa-solid fa-award" style="color:#f59e0b;"></i> Bienvenida para el Asociado</strong>
+                  <span style="font-size:0.75rem; background:#e2e8f0; color:#475569; padding:2px 6px; border-radius:4px;">Al Darlo de Alta</span>
+                </div>
+                <div id="copyKitWelcome" style="font-size:0.85rem; color:#334155; line-height:1.5; white-space:pre-wrap; background:white; padding:12px; border-radius:6px; border:1px solid #cbd5e1; max-height:160px; overflow-y:auto;">¡Bienvenido/a al equipo de asociados de EcoMarvex! 🎉
+
+Tu código personal de recomendación es: *[CODIGO]*
+Tu link directo de la tienda para pasarle a tus conocidos es:
+👉 *https://ecomarvex.com/?ref=[CODIGO]*
+
+📌 ¿Cómo funciona?
+1. Cada vez que alguien entra a tu link o nos contacta diciendo tu código, la venta queda asignada a vos.
+2. Ganás el 15% de comisión (aprox $3.700 a $4.000 por cada perfume).
+3. Nosotros nos encargamos de preparar el pedido y despacharlo.
+4. Te transferimos tus comisiones a tu Alias/CBU.
+
+¡A vender y a sumar ingresos! 💪</div>
+              </div>
+              <button class="btn-sm-action" onclick="copyKitText('copyKitWelcome', this)" style="margin-top:12px; align-self:flex-start; background:#f59e0b; color:white;">
+                <i class="fa-solid fa-copy"></i> Copiar Mensaje
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabla de Gestión de Asociados Registrados -->
         <div class="card" style="margin-bottom:24px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
             <div>
-              <h3 style="color:#0284c7; margin-bottom:4px;"><i class="fa-solid fa-boxes-stacked"></i> Catálogo Mayorista de Proveedores (Importación con 1 Clic)</h3>
-              <p class="card-hint">Explorá los productos disponibles en los depósitos de Dropsheable Argentina. Elegí los que quieras vender y agregalos a tu tienda con un solo clic.</p>
+              <h3 style="color:#1e293b; margin:0;"><i class="fa-solid fa-id-card-clip"></i> Listado de Asociados & Comisiones</h3>
+              <p class="card-hint">Monitoreá las ventas de cada persona, su link personal y saldos a liquidar.</p>
             </div>
-            <span id="dshCatalogCountBadge" class="status-pill" style="background:#e0f2fe; color:#0369a1; font-weight:700;">
-              Cargando catálogo...
-            </span>
-          </div>
-
-          <!-- Barra de Filtros y Búsqueda -->
-          <div class="dsh-catalog-toolbar">
-            <div style="flex:1; min-width:240px; position:relative;">
-              <i class="fa-solid fa-magnifying-glass" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#94a3b8;"></i>
-              <input type="text" id="dshSearchInput" placeholder="Buscar por título, SKU o marca..." style="width:100%; padding-left:36px;" oninput="debounceDshCatalogSearch()">
-            </div>
-            <select id="dshCategoryFilter" style="padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; background:white; font-size:0.88rem; font-weight:600;" onchange="loadDropsheableCatalog()">
-              <option value="">Todas las Categorías</option>
-              <option value="Tecnología">Tecnología & Wearables</option>
-              <option value="Hogar">Hogar & Decoración</option>
-              <option value="Electrodomésticos">Electrodomésticos</option>
-              <option value="Belleza">Belleza & Cuidado</option>
-              <option value="Accesorios">Accesorios de Auto</option>
-              <option value="Deportes">Deportes & Salud</option>
-            </select>
-            <select id="dshSupplierFilter" style="padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; background:white; font-size:0.88rem; font-weight:600;" onchange="loadDropsheableCatalog()">
-              <option value="">Todos los Proveedores</option>
-              <option value="2">TecnoWholesale (CABA)</option>
-              <option value="133">Por Algo Paso (Ramos Mejía)</option>
-              <option value="7">MayoristaNet (CABA)</option>
-              <option value="12">Sina Artículos Hogar (CABA)</option>
-              <option value="131">Lumina (Ituzaingó)</option>
-              <option value="50">Proveedora Insumos Médicos (CABA)</option>
-            </select>
-          </div>
-
-          <!-- Grid de Productos Mayoristas -->
-          <div id="dshCatalogGrid" class="dsh-grid">
-            <div style="grid-column: 1/-1; text-align:center; padding:40px; color:#64748b;">
-              <i class="fa-solid fa-circle-notch fa-spin" style="font-size:2rem; color:#0284c7; margin-bottom:12px;"></i>
-              <p>Consultando catálogo en tiempo real con la API de Dropsheable...</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Buscador Inteligente de Productos y Proveedores Dropsheable -->
-        <div class="card" style="margin-bottom:24px;">
-          <h3 style="color:#0284c7; margin-bottom:6px;"><i class="fa-solid fa-magnifying-glass-chart"></i> Buscador & Analizador de Proveedores y Productos</h3>
-          <p class="card-hint">Usa la IA para buscar qué tipo de proveedores tienen un producto en Dropsheable, o evaluar si un proveedor/categoría te conviene por márgenes y costos de envío en Argentina.</p>
-          
-          <div style="display:flex; gap:16px; margin: 12px 0;">
-            <label style="cursor:pointer; display:flex; align-items:center; gap:6px; font-weight:600; font-size:0.9rem;">
-              <input type="radio" name="dropsheableMode" value="producto" checked>
-              <span>Buscar Proveedores por Producto</span>
-            </label>
-            <label style="cursor:pointer; display:flex; align-items:center; gap:6px; font-weight:600; font-size:0.9rem;">
-              <input type="radio" name="dropsheableMode" value="proveedor">
-              <span>Evaluar Proveedor o Nicho</span>
-            </label>
-          </div>
-
-          <div style="display:flex; gap:10px;">
-            <input type="text" id="dropsheableQueryInput" placeholder="Ej: Auriculares Bluetooth, Soportes de Celular, Freidoras sin aceite..." style="flex:1;">
-            <button class="btn-primary" onclick="triggerDropsheableAnalysis()" style="background:#0284c7; white-space:nowrap;">
-              <i class="fa-solid fa-magnifying-glass"></i> Analizar en Dropsheable
-            </button>
-          </div>
-
-          <div id="dropsheableResultCard" style="display:none; margin-top:16px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:16px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <h4 style="color:#0369a1;"><i class="fa-solid fa-chart-line"></i> Análisis de Abastecimiento & Márgenes:</h4>
-              <button class="btn-sm-action" onclick="copyDropsheableAnalysis()"><i class="fa-solid fa-copy"></i> Copiar</button>
-            </div>
-            <div id="dropsheableResultBody" style="white-space:pre-wrap; line-height:1.6; font-size:0.92rem; color:#334155;"></div>
-          </div>
-        </div>
-
-        <div class="settings-grid">
-          <div class="card settings-card" style="border: 2px solid #bae6fd; background: #ffffff;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <h3 style="color:#0284c7; margin:0;"><i class="fa-solid fa-key"></i> Credenciales de Integración Dropsheable</h3>
-              <span id="dropsheableStatusBadge" class="status-pill" style="background:#e0f2fe; color:#0369a1; font-size:0.75rem;">
-                <i class="fa-solid fa-link"></i> API Conectada
-              </span>
-            </div>
-            <p class="card-hint">
-              Ingresa tus credenciales oficiales obtenidas desde tu cuenta de vendedor en Dropsheable Argentina.
-            </p>
-            
-            <div class="form-group" style="margin-top:10px;">
-              <label>API Key (ak_...)</label>
-              <input type="text" id="cfgDropsheableKey" placeholder="ak_xxxxxxxxxxxxxxxxxxxxxxxx">
-            </div>
-            
-            <div class="form-group">
-              <label>API Secret (sk_...)</label>
-              <input type="password" id="cfgDropsheableSecret" placeholder="sk_xxxxxxxxxxxxxxxxxxxxxxxx">
-            </div>
-
-            <div style="margin-top:14px; display:flex; gap:10px; align-items:center;">
-              <button class="btn-primary" onclick="saveDropsheableCredentials()" style="background:#0284c7; flex:1;">
-                <i class="fa-solid fa-floppy-disk"></i> Guardar Credenciales Dropsheable
+            <div style="display:flex; gap:10px;">
+              <input type="text" id="assocSearchInput" placeholder="Buscar por nombre o código..." oninput="filterAssociatesTable()" style="padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.88rem;">
+              <button class="btn-primary" onclick="openAssociateModal()" style="background:#10b981;">
+                <i class="fa-solid fa-plus"></i> Registrar Asociado
               </button>
-              <a href="https://dropsheable.com.ar" target="_blank" class="btn-secondary" style="display:inline-flex; align-items:center; gap:6px;">
-                <i class="fa-solid fa-arrow-up-right-from-square"></i> Portal Dropsheable
-              </a>
-            </div>
-
-            <div id="dropsheableSaveFeedback" style="display:none; margin-top:12px; padding:10px 14px; background:#dcfce7; border:1px solid #86efac; border-radius:6px; color:#166534; font-size:0.85rem;">
-              <i class="fa-solid fa-circle-check"></i> ¡Credenciales de Dropsheable guardadas y activadas con éxito!
             </div>
           </div>
 
-          <div class="card settings-card">
-            <h3><i class="fa-solid fa-shield-halved"></i> Guía Operativa para Ti y Tu Hijo</h3>
-            <div style="font-size:0.9rem; line-height:1.6; color:#334155;">
-              <p><strong>1. Recepción de Ventas:</strong> Cuando un cliente compra en <code>ecomarvex.com</code>, el pedido aparece en la pestaña <strong>Pedidos</strong>.</p>
-              <p><strong>2. Despacho Mayorista:</strong> Tu hijo entra a Dropsheable, busca el producto, pega la dirección y DNI del cliente y confirma la compra.</p>
-              <p><strong>3. Seguimiento:</strong> Cuando el correo emite el código de seguimiento (ej: Andreani <code>300000...</code>), lo guardas en la columna "Guía de Correo".</p>
-              <p><strong>4. Margen seguro:</strong> Recuerda siempre calcular el costo del producto mayorista + ~$6.500 de flete para asegurar tu ganancia neta.</p>
-            </div>
+          <div class="table-card" style="box-shadow:none; border:1px solid #e2e8f0;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Asociado / Contacto</th>
+                  <th>Código & Enlace Personal</th>
+                  <th>Comisión</th>
+                  <th>Datos de Cobro</th>
+                  <th>Ventas Concretadas</th>
+                  <th>Ganancia Total</th>
+                  <th>Saldo Pendiente</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="associatesTableBody">
+                <tr><td colspan="9" style="text-align:center; padding:30px; color:#64748b;">Cargando asociados...</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -712,12 +737,14 @@
             <label>Categoría</label>
             <input type="text" id="prodCategory" list="categoriesSuggestions" placeholder="Elegí o escribí..." value="Perfumería Masculina">
             <datalist id="categoriesSuggestions">
-              <option value="Perfumería Masculina">
-              <option value="Perfumería Femenina">
-              <option value="Colección Árabe / Unisex">
-              <option value="Antigüedades & Usados">
-              <option value="Semillas & Huerta">
-              <option value="Hogar & Decoración">
+              <option value="⚡ Stock Inmediato (En Mano)">
+              <option value="🕌 Colección Árabe (A Pedido)">
+              <option value="👑 Perfumes Hombre (A Pedido)">
+              <option value="🌸 Perfumes Mujer (A Pedido)">
+              <option value="🌱 Campo: Semillas & Huerta">
+              <option value="🥕 Campo: Verduras & Orgánicos">
+              <option value="🏛️ Antigüedades & Colección">
+              <option value="📻 Objetos Vintage & Retro">
             </datalist>
           </div>
           <div class="form-group">
@@ -794,6 +821,162 @@
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeProductModal()">Cancelar</button>
           <button type="submit" class="btn-primary">Guardar Producto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Registrar Venta Manual (Mano a Mano / WhatsApp) -->
+  <div id="manualSaleModal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3 style="color:#15803d; margin:0;"><i class="fa-solid fa-hand-holding-dollar"></i> Registrar Venta en Mano / Directa</h3>
+        <button class="close-modal-btn" onclick="closeManualSaleModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <form id="manualSaleForm" onsubmit="saveManualSale(event)" style="padding: 16px 0 0 0;">
+        <div class="form-group">
+          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Producto Vendido *</label>
+          <select id="manualSaleProduct" required style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;" onchange="onManualProductSelect(this)">
+            <option value="">Seleccionar perfume...</option>
+          </select>
+          <small style="color:#64748b; margin-top:4px; display:block;">Al registrar la venta, se descontará 1 unidad automáticamente del stock.</small>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Monto Cobrado ($) *</label>
+            <input type="number" id="manualSaleAmount" value="24900" step="100" required style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+          </div>
+          <div class="form-group">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Medio de Pago</label>
+            <select id="manualSalePaymentMethod" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+              <option value="efectivo">Efectivo en mano</option>
+              <option value="transferencia">Transferencia bancaria</option>
+              <option value="mercadopago">Mercado Pago directo</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Nombre del Comprador / Contacto (Opcional)</label>
+            <input type="text" id="manualSaleCustomer" placeholder="Ej: Amigo de mi hijo / Juan / Vecino..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+          </div>
+          <div class="form-group">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Asociado / Recomendado por</label>
+            <select id="manualSaleAssociate" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+              <option value="">Venta directa propia (Sin asociado)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Notas (Opcional)</label>
+          <textarea id="manualSaleNotes" rows="2" placeholder="Detalles de la entrega o cobro..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;"></textarea>
+        </div>
+
+        <div class="modal-footer" style="padding-top:14px;">
+          <button type="button" class="btn-secondary" onclick="closeManualSaleModal()">Cancelar</button>
+          <button type="submit" class="btn-primary" style="background:#16a34a;"><i class="fa-solid fa-check"></i> Confirmar y Descontar Stock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Nuevo / Editar Asociado -->
+  <div id="associateModal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 560px;">
+      <div class="modal-header">
+        <h3 id="assocModalTitle" style="color:#065f46; margin:0;"><i class="fa-solid fa-user-plus"></i> Registrar Nuevo Asociado</h3>
+        <button class="close-modal-btn" onclick="closeAssociateModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <form id="associateForm" onsubmit="saveAssociate(event)" style="padding: 16px 0 0 0;">
+        <input type="hidden" id="assocId" value="">
+
+        <div class="form-row">
+          <div class="form-group">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Nombre y Apellido *</label>
+            <input type="text" id="assocName" required placeholder="Ej: María Gómez" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;" oninput="autoGenerateAssocCode()">
+          </div>
+          <div class="form-group">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Teléfono WhatsApp *</label>
+            <input type="text" id="assocPhone" required placeholder="Ej: 1155667788" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Código de Referido / Enlace *</label>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="background:#f1f5f9; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.88rem; color:#475569; font-weight:600;">ecomarvex.com/?ref=</span>
+            <input type="text" id="assocCode" required placeholder="maria" style="flex:1; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem; font-weight:700; color:#065f46;">
+          </div>
+          <small style="color:#64748b; margin-top:4px; display:block;">Este código identificará todas las compras que sus contactos hagan en la tienda.</small>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Tipo de Comisión</label>
+            <select id="assocCommType" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;" onchange="onAssocCommTypeChange()">
+              <option value="percentage">Porcentaje sobre Venta (%)</option>
+              <option value="fixed">Monto Fijo por Unidad ($)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label id="assocCommValLabel" style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Comisión (%)</label>
+            <input type="number" id="assocCommValue" value="15" step="0.5" required style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Datos de Cobro (Alias / CBU para transferirle)</label>
+          <input type="text" id="assocPaymentInfo" placeholder="Ej: maria.mp / 00000031000..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+        </div>
+
+        <div class="form-group">
+          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Notas Internas (Opcional)</label>
+          <input type="text" id="assocNotes" placeholder="Ej: Amiga de la facu / contacto de Instagram..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+        </div>
+
+        <div class="modal-footer" style="padding-top:14px;">
+          <button type="button" class="btn-secondary" onclick="closeAssociateModal()">Cancelar</button>
+          <button type="submit" class="btn-primary" style="background:#10b981;"><i class="fa-solid fa-floppy-disk"></i> Guardar Asociado</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Liquidar / Pagar Comisión -->
+  <div id="associatePayoutModal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 480px;">
+      <div class="modal-header">
+        <h3 style="color:#059669; margin:0;"><i class="fa-solid fa-money-bill-transfer"></i> Registrar Pago de Comisión</h3>
+        <button class="close-modal-btn" onclick="closePayoutModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <form id="payoutForm" onsubmit="savePayout(event)" style="padding: 16px 0 0 0;">
+        <input type="hidden" id="payoutAssocId" value="">
+
+        <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:14px; margin-bottom:16px;">
+          <div style="font-size:0.85rem; color:#166534; margin-bottom:4px;">Asociado: <strong id="payoutAssocName">-</strong></div>
+          <div style="font-size:0.85rem; color:#166534; margin-bottom:4px;">Datos de transferencia: <code id="payoutAssocBank" style="font-weight:700;">-</code></div>
+          <div style="font-size:1.1rem; color:#047857; font-weight:800; margin-top:8px;">Saldo pendiente: <span id="payoutPendingDisplay">$0</span></div>
+        </div>
+
+        <div class="form-group">
+          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Monto Liquidado / Transferido ($) *</label>
+          <input type="number" id="payoutAmount" step="100" required style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:1.1rem; font-weight:700;">
+        </div>
+
+        <div class="form-group">
+          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Detalle / Comprobante (Opcional)</label>
+          <input type="text" id="payoutNotes" placeholder="Ej: Transferencia enviada por Mercado Pago..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+        </div>
+
+        <div class="modal-footer" style="padding-top:14px;">
+          <button type="button" class="btn-secondary" onclick="closePayoutModal()">Cancelar</button>
+          <button type="submit" class="btn-primary" style="background:#059669;"><i class="fa-solid fa-check"></i> Registrar Pago y Notificar</button>
         </div>
       </form>
     </div>

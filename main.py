@@ -61,6 +61,7 @@ class CheckoutRequest(BaseModel):
     payment_method: str # 'mercadopago', 'transferencia', 'whatsapp'
     notes: Optional[str] = ""
     items: List[CartItem]
+    referral_code: Optional[str] = ""
 
 class ProductCreateUpdate(BaseModel):
     title: str
@@ -87,7 +88,22 @@ async def index_page(request: Request):
     settings = get_settings()
     conn = get_connection()
     c = conn.cursor()
-    c.execute("SELECT * FROM products WHERE active=1 ORDER BY featured DESC, id DESC")
+    c.execute("""
+    SELECT * FROM products 
+    WHERE active=1 
+    ORDER BY 
+        CASE 
+            WHEN category LIKE '%Stock Inmediato%' AND stock > 0 THEN 0
+            WHEN category LIKE '%Stock Inmediato%' AND stock = 0 THEN 1
+            WHEN category LIKE '%Árabe%' THEN 2
+            WHEN category LIKE '%Hombre%' THEN 3
+            WHEN category LIKE '%Mujer%' THEN 4
+            WHEN category LIKE '%Campo%' OR category LIKE '%Semillas%' OR category LIKE '%Huerta%' THEN 5
+            WHEN category LIKE '%Antig%' OR category LIKE '%Colecc%' THEN 6
+            ELSE 7 
+        END,
+        featured DESC, id DESC
+    """)
     products = [dict(row) for row in c.fetchall()]
     
     for p in products:
@@ -99,8 +115,21 @@ async def index_page(request: Request):
         else:
             p["images"] = [p["image_url"]] if p.get("image_url") else []
     
-    # Categorías únicas
-    c.execute("SELECT DISTINCT category FROM products WHERE active=1")
+    # Categorías únicas ordenadas estratégicamente
+    c.execute("""
+    SELECT DISTINCT category FROM products 
+    WHERE active=1 
+    ORDER BY 
+        CASE 
+            WHEN category LIKE '%Inmediato%' THEN 0
+            WHEN category LIKE '%Árabe%' THEN 1
+            WHEN category LIKE '%Hombre%' THEN 2
+            WHEN category LIKE '%Mujer%' THEN 3
+            WHEN category LIKE '%Campo%' OR category LIKE '%Semillas%' OR category LIKE '%Huerta%' THEN 4
+            WHEN category LIKE '%Antig%' OR category LIKE '%Colecc%' THEN 5
+            ELSE 6 
+        END
+    """)
     categories = [row["category"] for row in c.fetchall() if row["category"]]
     conn.close()
     
@@ -251,19 +280,22 @@ async def create_checkout(data: CheckoutRequest):
     
     order_code = f"PED-{uuid.uuid4().hex[:6].upper()}"
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    referral_code = (data.referral_code or "").strip().lower()
     
     c.execute("""
     INSERT INTO orders (
         order_code, customer_name, customer_email, customer_phone,
         shipping_address, shipping_city, shipping_province, shipping_postal_code,
         payment_method, payment_status, order_status, tracking_code,
-        items_json, subtotal, shipping_cost, total, estimated_profit, notes, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        items_json, subtotal, shipping_cost, total, estimated_profit, notes, created_at,
+        referral_code
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         order_code, data.customer_name, data.customer_email, data.customer_phone,
         data.shipping_address, data.shipping_city, data.shipping_province, data.shipping_postal_code,
         data.payment_method, "pending", "nuevo", "",
-        json.dumps(items_detail), subtotal, shipping_cost, total, estimated_profit, data.notes, now_str
+        json.dumps(items_detail), subtotal, shipping_cost, total, estimated_profit, data.notes, now_str,
+        referral_code
     ))
     order_id = c.lastrowid
     conn.commit()
@@ -341,6 +373,8 @@ async def create_checkout(data: CheckoutRequest):
         lines.append(f"\n*Total:* ${total:,.0f}")
         lines.append(f"*Cliente:* {data.customer_name}")
         lines.append(f"*Teléfono:* {data.customer_phone}")
+        if referral_code:
+            lines.append(f"*Recomendado por asociado:* {referral_code}")
         if data.shipping_address:
             lines.append(f"*Dirección:* {data.shipping_address}, {data.shipping_city} ({data.shipping_province})")
         lines.append("\n¿Cómo coordinamos el pago y envío?")
@@ -577,6 +611,59 @@ async def admin_get_orders():
     conn.close()
     return orders
 
+@app.post("/api/admin/orders/manual")
+async def admin_create_manual_order(payload: dict):
+    """Registra una venta manual/directa en mano o por WhatsApp, descuenta stock y suma a contabilidad."""
+    conn = get_connection()
+    c = conn.cursor()
+    
+    product_id = payload.get("product_id")
+    customer_name = payload.get("customer_name") or "Venta Directa / Mano a Mano"
+    amount = float(payload.get("amount") or 24900.0)
+    payment_method = payload.get("payment_method") or "efectivo"
+    notes = payload.get("notes") or "Venta manual registrada desde el panel de control."
+    referral_code = (payload.get("referral_code") or "").strip().lower()
+    
+    order_code = f"DIR-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    
+    items = []
+    if product_id:
+        c.execute("SELECT id, title, sale_price, image_url, stock FROM products WHERE id=?", (product_id,))
+        p = c.fetchone()
+        if p:
+            items.append({
+                "id": p["id"],
+                "title": p["title"],
+                "quantity": 1,
+                "price": amount,
+                "line_total": amount,
+                "image_url": p["image_url"]
+            })
+            new_stock = max(0, (p["stock"] or 1) - 1)
+            c.execute("UPDATE products SET stock=? WHERE id=?", (new_stock, product_id))
+    
+    c.execute("""
+    INSERT INTO orders (
+        order_code, customer_name, customer_email, customer_phone,
+        shipping_address, shipping_city, shipping_province, shipping_postal_code,
+        payment_method, payment_status, order_status, items_json,
+        subtotal, shipping_cost, total, estimated_profit, notes, created_at,
+        referral_code
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        order_code, customer_name, "", "Presencial",
+        "Retiro en mano", "CABA / GBA", "Buenos Aires", "",
+        payment_method, "approved", "entregado",
+        json.dumps(items, ensure_ascii=False),
+        amount, 0.0, amount, amount, notes, now_str,
+        referral_code
+    ))
+    
+    conn.commit()
+    conn.close()
+    return {"success": True, "order_code": order_code}
+
 @app.put("/api/admin/orders/{order_id}/status")
 async def admin_update_order_status(order_id: int, payload: dict):
     new_status = payload.get("order_status")
@@ -695,6 +782,184 @@ async def admin_ai_advisor(payload: dict):
         return ask_dropshipping_advisor(question, settings)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# ==========================================
+# GESTIÓN DE ASOCIADOS DE VENTAS & COMISIONES
+# ==========================================
+
+@app.get("/api/admin/associates")
+async def admin_get_associates():
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT * FROM associates ORDER BY id DESC")
+    associates = [dict(row) for row in c.fetchall()]
+    
+    # Obtener todas las órdenes con referral_code
+    c.execute("""
+        SELECT referral_code, payment_status, order_status, order_code, total, items_json 
+        FROM orders 
+        WHERE referral_code IS NOT NULL AND referral_code != ''
+    """)
+    orders = c.fetchall()
+    
+    # Obtener todos los pagos efectuados a asociados
+    c.execute("SELECT associate_id, SUM(amount) as total_paid FROM associate_payouts GROUP BY associate_id")
+    payouts_by_assoc = {row["associate_id"]: (row["total_paid"] or 0.0) for row in c.fetchall()}
+    
+    conn.close()
+    
+    result = []
+    for a in associates:
+        code_lower = (a["code"] or "").strip().lower()
+        matching_orders = []
+        for o in orders:
+            if (o["referral_code"] or "").strip().lower() == code_lower:
+                matching_orders.append(o)
+        
+        # Calcular ventas y comisiones
+        total_orders = len(matching_orders)
+        approved_orders = [
+            o for o in matching_orders 
+            if o["payment_status"] == "approved" or o["order_status"] in ("pagado", "entregado", "despachado") or str(o["order_code"]).startswith("DIR-")
+        ]
+        total_sales = sum(float(o["total"] or 0) for o in approved_orders)
+        
+        total_items_sold = 0
+        for o in approved_orders:
+            try:
+                items = json.loads(o["items_json"])
+                for it in items:
+                    total_items_sold += int(it.get("quantity", 1))
+            except Exception:
+                total_items_sold += 1
+                
+        comm_type = a.get("commission_type") or "percentage"
+        comm_rate = float(a.get("commission_rate") or 15.0)
+        fixed_amt = float(a.get("fixed_amount") or 4000.0)
+        
+        if comm_type == "fixed":
+            total_earned = total_items_sold * fixed_amt
+        else:
+            total_earned = total_sales * (comm_rate / 100.0)
+            
+        total_paid = float(payouts_by_assoc.get(a["id"], 0.0))
+        pending_balance = max(0.0, total_earned - total_paid)
+        
+        a_data = dict(a)
+        a_data.update({
+            "total_orders": total_orders,
+            "approved_orders_count": len(approved_orders),
+            "total_sales": total_sales,
+            "total_items_sold": total_items_sold,
+            "total_earned": round(total_earned, 2),
+            "total_paid": round(total_paid, 2),
+            "pending_balance": round(pending_balance, 2),
+            "referral_url": f"https://ecomarvex.com/?ref={code_lower}"
+        })
+        result.append(a_data)
+        
+    return result
+
+@app.post("/api/admin/associates")
+async def admin_save_associate(payload: dict):
+    conn = get_connection()
+    c = conn.cursor()
+    
+    assoc_id = payload.get("id")
+    name = (payload.get("name") or "").strip()
+    phone = (payload.get("phone") or "").strip()
+    code = (payload.get("code") or "").strip().lower()
+    comm_type = payload.get("commission_type") or "percentage"
+    comm_rate = float(payload.get("commission_rate") or 15.0)
+    fixed_amt = float(payload.get("fixed_amount") or 4000.0)
+    payment_info = (payload.get("payment_info") or "").strip()
+    notes = (payload.get("notes") or "").strip()
+    status = payload.get("status") or "activo"
+    
+    if not name or not phone:
+        conn.close()
+        raise HTTPException(status_code=400, detail="El nombre y el teléfono son obligatorios.")
+        
+    if not code:
+        import re
+        code = re.sub(r'[^a-zA-Z0-9]', '', name.lower())[:15] or f"asoc{uuid.uuid4().hex[:4]}"
+        
+    if assoc_id:
+        c.execute("SELECT id FROM associates WHERE code=? AND id!=?", (code, assoc_id))
+    else:
+        c.execute("SELECT id FROM associates WHERE code=?", (code,))
+    if c.fetchone():
+        conn.close()
+        raise HTTPException(status_code=400, detail=f"El código de referido '{code}' ya está en uso por otro asociado.")
+        
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    
+    if assoc_id:
+        c.execute("""
+            UPDATE associates SET 
+                name=?, phone=?, code=?, commission_type=?, commission_rate=?,
+                fixed_amount=?, payment_info=?, notes=?, status=?
+            WHERE id=?
+        """, (name, phone, code, comm_type, comm_rate, fixed_amt, payment_info, notes, status, assoc_id))
+    else:
+        c.execute("""
+            INSERT INTO associates (
+                name, phone, code, commission_type, commission_rate,
+                fixed_amount, payment_info, notes, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (name, phone, code, comm_type, comm_rate, fixed_amt, payment_info, notes, status, now_str))
+        assoc_id = c.lastrowid
+        
+    conn.commit()
+    conn.close()
+    return {"success": True, "id": assoc_id, "code": code}
+
+@app.delete("/api/admin/associates/{associate_id}")
+async def admin_delete_associate(associate_id: int):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("DELETE FROM associates WHERE id=?", (associate_id,))
+    c.execute("DELETE FROM associate_payouts WHERE associate_id=?", (associate_id,))
+    conn.commit()
+    conn.close()
+    return {"success": True}
+
+@app.post("/api/admin/associates/{associate_id}/payout")
+async def admin_payout_associate(associate_id: int, payload: dict):
+    conn = get_connection()
+    c = conn.cursor()
+    
+    c.execute("SELECT name, phone, code FROM associates WHERE id=?", (associate_id,))
+    assoc = c.fetchone()
+    if not assoc:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Asociado no encontrado.")
+        
+    amount = float(payload.get("amount") or 0.0)
+    notes = (payload.get("notes") or "Liquidación de comisiones").strip()
+    
+    if amount <= 0:
+        conn.close()
+        raise HTTPException(status_code=400, detail="El monto de liquidación debe ser mayor a 0.")
+        
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    c.execute("""
+        INSERT INTO associate_payouts (associate_id, amount, notes, paid_at, created_at)
+        VALUES (?, ?, ?, ?, ?)
+    """, (associate_id, amount, notes, now_str, now_str))
+    
+    conn.commit()
+    conn.close()
+    return {"success": True, "associate_name": assoc["name"], "amount": amount}
+
+@app.get("/api/admin/associates/{associate_id}/payouts")
+async def admin_get_associate_payouts(associate_id: int):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT * FROM associate_payouts WHERE associate_id=? ORDER BY id DESC", (associate_id,))
+    rows = [dict(r) for r in c.fetchall()]
+    conn.close()
+    return rows
 
 @app.post("/api/admin/dropsheable/analyze")
 async def admin_dropsheable_analyze(payload: dict):
