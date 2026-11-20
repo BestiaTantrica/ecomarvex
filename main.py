@@ -131,14 +131,32 @@ async def index_page(request: Request):
         END
     """)
     categories = [row["category"] for row in c.fetchall() if row["category"]]
+    
+    # Emprendimientos / Tiendas Asociadas activas
+    c.execute("SELECT id, name, owner_name, phone, code, category_focus, description FROM associates WHERE status='activo' ORDER BY id ASC")
+    associated_stores = [dict(row) for row in c.fetchall()]
     conn.close()
     
     return templates.TemplateResponse("index.html", {
         "request": request,
         "settings": settings,
         "products": products,
-        "categories": categories
+        "categories": categories,
+        "associated_stores": associated_stores
     })
+
+@app.get("/tienda/{store_slug}")
+async def store_page_redirect(store_slug: str):
+    return RedirectResponse(url=f"/?tienda={store_slug}")
+
+@app.get("/api/public/stores")
+async def get_public_stores():
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT id, name, owner_name, code, category_focus, description FROM associates WHERE status='activo' ORDER BY id ASC")
+    stores = [dict(r) for r in c.fetchall()]
+    conn.close()
+    return stores
 
 @app.get("/producto/{product_id}")
 async def product_page_redirect(product_id: int):
@@ -784,25 +802,28 @@ async def admin_ai_advisor(payload: dict):
         raise HTTPException(status_code=500, detail=str(e))
 
 # ==========================================
-# GESTIÓN DE ASOCIADOS DE VENTAS & COMISIONES
+# GESTIÓN DE EMPRENDIMIENTOS ASOCIADOS (MARKETPLACE ECOMARVEX)
 # ==========================================
 
 @app.get("/api/admin/associates")
 async def admin_get_associates():
     conn = get_connection()
     c = conn.cursor()
-    c.execute("SELECT * FROM associates ORDER BY id DESC")
+    c.execute("SELECT * FROM associates ORDER BY id ASC")
     associates = [dict(row) for row in c.fetchall()]
     
-    # Obtener todas las órdenes con referral_code
+    # Contar productos publicados por cada emprendimiento
+    c.execute("SELECT id, title, category, store_slug, sale_price, stock FROM products WHERE active=1")
+    all_prods = [dict(r) for r in c.fetchall()]
+    
+    # Obtener todas las órdenes
     c.execute("""
         SELECT referral_code, payment_status, order_status, order_code, total, items_json 
-        FROM orders 
-        WHERE referral_code IS NOT NULL AND referral_code != ''
+        FROM orders
     """)
     orders = c.fetchall()
     
-    # Obtener todos los pagos efectuados a asociados
+    # Obtener liquidaciones registradas
     c.execute("SELECT associate_id, SUM(amount) as total_paid FROM associate_payouts GROUP BY associate_id")
     payouts_by_assoc = {row["associate_id"]: (row["total_paid"] or 0.0) for row in c.fetchall()}
     
@@ -811,50 +832,79 @@ async def admin_get_associates():
     result = []
     for a in associates:
         code_lower = (a["code"] or "").strip().lower()
-        matching_orders = []
-        for o in orders:
-            if (o["referral_code"] or "").strip().lower() == code_lower:
-                matching_orders.append(o)
+        cat_focus = (a.get("category_focus") or "").strip().lower()
         
-        # Calcular ventas y comisiones
-        total_orders = len(matching_orders)
-        approved_orders = [
-            o for o in matching_orders 
-            if o["payment_status"] == "approved" or o["order_status"] in ("pagado", "entregado", "despachado") or str(o["order_code"]).startswith("DIR-")
+        # Productos propios de este emprendimiento
+        store_products = [
+            p for p in all_prods
+            if (p.get("store_slug") or "").strip().lower() == code_lower
+            or (cat_focus and cat_focus in (p.get("category") or "").strip().lower())
         ]
-        total_sales = sum(float(o["total"] or 0) for o in approved_orders)
+        store_prod_ids = {p["id"] for p in store_products}
         
+        matching_orders = []
+        total_sales = 0.0
         total_items_sold = 0
-        for o in approved_orders:
+        
+        for o in orders:
+            is_approved = (
+                o["payment_status"] == "approved"
+                or o["order_status"] in ("pagado", "entregado", "despachado")
+                or str(o["order_code"]).startswith("DIR-")
+            )
+            ref_match = (o["referral_code"] or "").strip().lower() == code_lower
+            
+            # Verificar si la orden contiene productos de este emprendimiento
+            order_store_total = 0.0
+            order_store_items = 0
             try:
                 items = json.loads(o["items_json"])
                 for it in items:
-                    total_items_sold += int(it.get("quantity", 1))
+                    pid = it.get("id") or it.get("product_id")
+                    if pid in store_prod_ids or ref_match:
+                        qty = int(it.get("quantity", 1))
+                        line_tot = float(it.get("line_total") or (float(it.get("price") or it.get("unit_price") or 0) * qty))
+                        order_store_total += line_tot
+                        order_store_items += qty
             except Exception:
-                total_items_sold += 1
+                if ref_match:
+                    order_store_total = float(o["total"] or 0)
+                    order_store_items = 1
+                    
+            if order_store_total > 0 or ref_match:
+                matching_orders.append(o)
+                if is_approved:
+                    total_sales += (order_store_total if order_store_total > 0 else float(o["total"] or 0))
+                    total_items_sold += max(1, order_store_items)
                 
         comm_type = a.get("commission_type") or "percentage"
-        comm_rate = float(a.get("commission_rate") or 15.0)
-        fixed_amt = float(a.get("fixed_amount") or 4000.0)
+        comm_rate = float(a.get("commission_rate") if a.get("commission_rate") is not None else 7.0)
+        fixed_amt = float(a.get("fixed_amount") if a.get("fixed_amount") is not None else 1500.0)
         
+        # Comisión que gana la plataforma EcoMarvex por darle tráfico, IA y tienda web
         if comm_type == "fixed":
-            total_earned = total_items_sold * fixed_amt
+            platform_fee = total_items_sold * fixed_amt
         else:
-            total_earned = total_sales * (comm_rate / 100.0)
+            platform_fee = total_sales * (comm_rate / 100.0)
             
+        entrepreneur_net = max(0.0, total_sales - platform_fee)
         total_paid = float(payouts_by_assoc.get(a["id"], 0.0))
-        pending_balance = max(0.0, total_earned - total_paid)
+        pending_balance = max(0.0, platform_fee - total_paid)
         
         a_data = dict(a)
         a_data.update({
-            "total_orders": total_orders,
-            "approved_orders_count": len(approved_orders),
-            "total_sales": total_sales,
+            "products_count": len(store_products),
+            "total_orders": len(matching_orders),
+            "approved_orders_count": len(matching_orders),
+            "total_sales": round(total_sales, 2),
             "total_items_sold": total_items_sold,
-            "total_earned": round(total_earned, 2),
+            "platform_fee": round(platform_fee, 2),
+            "entrepreneur_net": round(entrepreneur_net, 2),
+            "total_earned": round(platform_fee, 2),
             "total_paid": round(total_paid, 2),
             "pending_balance": round(pending_balance, 2),
-            "referral_url": f"https://ecomarvex.com/?ref={code_lower}"
+            "store_url": f"https://ecomarvex.com/?tienda={code_lower}",
+            "referral_url": f"https://ecomarvex.com/?tienda={code_lower}"
         })
         result.append(a_data)
         
@@ -867,22 +917,26 @@ async def admin_save_associate(payload: dict):
     
     assoc_id = payload.get("id")
     name = (payload.get("name") or "").strip()
+    owner_name = (payload.get("owner_name") or "").strip()
     phone = (payload.get("phone") or "").strip()
     code = (payload.get("code") or "").strip().lower()
+    category_focus = (payload.get("category_focus") or name).strip()
+    description = (payload.get("description") or "").strip()
     comm_type = payload.get("commission_type") or "percentage"
-    comm_rate = float(payload.get("commission_rate") or 15.0)
-    fixed_amt = float(payload.get("fixed_amount") or 4000.0)
+    comm_rate = float(payload.get("commission_rate") if payload.get("commission_rate") is not None else 7.0)
+    fixed_amt = float(payload.get("fixed_amount") if payload.get("fixed_amount") is not None else 1500.0)
     payment_info = (payload.get("payment_info") or "").strip()
+    pin_code = (payload.get("pin_code") or "1234").strip()
     notes = (payload.get("notes") or "").strip()
     status = payload.get("status") or "activo"
     
     if not name or not phone:
         conn.close()
-        raise HTTPException(status_code=400, detail="El nombre y el teléfono son obligatorios.")
+        raise HTTPException(status_code=400, detail="El nombre del emprendimiento y el WhatsApp son obligatorios.")
         
     if not code:
         import re
-        code = re.sub(r'[^a-zA-Z0-9]', '', name.lower())[:15] or f"asoc{uuid.uuid4().hex[:4]}"
+        code = re.sub(r'[^a-zA-Z0-9]', '', name.lower())[:15] or f"tienda{uuid.uuid4().hex[:4]}"
         
     if assoc_id:
         c.execute("SELECT id FROM associates WHERE code=? AND id!=?", (code, assoc_id))
@@ -890,29 +944,110 @@ async def admin_save_associate(payload: dict):
         c.execute("SELECT id FROM associates WHERE code=?", (code,))
     if c.fetchone():
         conn.close()
-        raise HTTPException(status_code=400, detail=f"El código de referido '{code}' ya está en uso por otro asociado.")
+        raise HTTPException(status_code=400, detail=f"El identificador de tienda '{code}' ya está en uso.")
         
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
     if assoc_id:
         c.execute("""
             UPDATE associates SET 
-                name=?, phone=?, code=?, commission_type=?, commission_rate=?,
-                fixed_amount=?, payment_info=?, notes=?, status=?
+                name=?, owner_name=?, phone=?, code=?, category_focus=?, description=?,
+                commission_type=?, commission_rate=?, fixed_amount=?, payment_info=?, pin_code=?, notes=?, status=?
             WHERE id=?
-        """, (name, phone, code, comm_type, comm_rate, fixed_amt, payment_info, notes, status, assoc_id))
+        """, (name, owner_name, phone, code, category_focus, description, comm_type, comm_rate, fixed_amt, payment_info, pin_code, notes, status, assoc_id))
     else:
         c.execute("""
             INSERT INTO associates (
-                name, phone, code, commission_type, commission_rate,
-                fixed_amount, payment_info, notes, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (name, phone, code, comm_type, comm_rate, fixed_amt, payment_info, notes, status, now_str))
+                name, owner_name, phone, code, category_focus, description,
+                commission_type, commission_rate, fixed_amount, payment_info, pin_code, notes, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (name, owner_name, phone, code, category_focus, description, comm_type, comm_rate, fixed_amt, payment_info, pin_code, notes, status, now_str))
         assoc_id = c.lastrowid
         
     conn.commit()
     conn.close()
     return {"success": True, "id": assoc_id, "code": code}
+
+@app.post("/api/associates/publish-ai")
+async def associate_publish_product_ai(payload: dict):
+    """Recibe el mensaje pre-informado o texto natural de WhatsApp + foto de un emprendedor asociado,
+    lo procesa con la IA de la web y publica el producto directo en su vidriera propia de EcoMarvex."""
+    store_code = (payload.get("store_code") or "").strip().lower()
+    raw_text = (payload.get("raw_text") or "").strip()
+    image_url = (payload.get("image_url") or "").strip()
+    custom_price = payload.get("sale_price")
+    custom_stock = payload.get("stock")
+    
+    if not store_code or not raw_text:
+        raise HTTPException(status_code=400, detail="Seleccioná el emprendimiento y escribí los datos del producto.")
+        
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT * FROM associates WHERE code=?", (store_code,))
+    store_row = c.fetchone()
+    if not store_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Emprendimiento no encontrado.")
+    store = dict(store_row)
+    
+    settings = get_settings()
+    from ai_service import process_associate_product_ai
+    ai_prod = process_associate_product_ai(
+        raw_text=raw_text,
+        store_name=store["name"],
+        category_focus=store.get("category_focus") or store["name"],
+        settings=settings
+    )
+    
+    final_price = float(custom_price) if custom_price and float(custom_price) > 0 else float(ai_prod["sale_price"])
+    final_stock = int(custom_stock) if custom_stock is not None and str(custom_stock).strip() != "" else int(ai_prod["stock"])
+    final_category = store.get("category_focus") or ai_prod["category"]
+    final_title = ai_prod["title"]
+    final_desc = ai_prod["description"]
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    images_list = [image_url] if image_url else []
+    
+    c.execute("""
+        INSERT INTO products (
+            title, description, category, image_url, images_json,
+            cost_price, sale_price, discount_price, stock,
+            supplier_name, shipping_origin, dispatch_time,
+            store_slug, store_name, seller_whatsapp,
+            featured, active, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)
+    """, (
+        final_title,
+        final_desc,
+        final_category,
+        image_url,
+        json.dumps(images_list, ensure_ascii=False),
+        0.0,
+        final_price,
+        round(final_price * 1.2, 0),
+        final_stock,
+        store["name"],
+        f"Emprendimiento: {store['name']}",
+        ai_prod.get("dispatch_time") or "Coordinación directa con el emprendedor",
+        store["code"],
+        store["name"],
+        store["phone"],
+        now_str
+    ))
+    new_prod_id = c.lastrowid
+    conn.commit()
+    conn.close()
+    
+    return {
+        "success": True,
+        "product_id": new_prod_id,
+        "title": final_title,
+        "description": final_desc,
+        "sale_price": final_price,
+        "stock": final_stock,
+        "category": final_category,
+        "store_name": store["name"],
+        "store_url": f"https://ecomarvex.com/?tienda={store['code']}"
+    }
 
 @app.delete("/api/admin/associates/{associate_id}")
 async def admin_delete_associate(associate_id: int):

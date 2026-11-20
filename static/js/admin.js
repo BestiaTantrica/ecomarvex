@@ -95,7 +95,7 @@ function switchTab(tab) {
     loadAiProductsDropdown();
   } else if (tab === 'associates') {
     document.getElementById('tabAssociates').classList.add('active');
-    document.getElementById('pageTitle').innerText = 'Red de Asociados (Comisiones)';
+    document.getElementById('pageTitle').innerText = 'Emprendimientos Asociados (Marketplace)';
     loadAssociates();
   } else if (tab === 'settings') {
     document.getElementById('tabSettings').classList.add('active');
@@ -1337,23 +1337,30 @@ async function saveManualSale(e) {
 }
 
 // ==========================================
-// RED DE ASOCIADOS & VENTAS POR COMISIÓN
+// EMPRENDIMIENTOS ASOCIADOS (MARKETPLACE ECOMARVEX)
 // ==========================================
 let allCachedAssociates = [];
 
 async function loadAssociates() {
   const tbody = document.getElementById('associatesTableBody');
-  if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:30px; color:#64748b;"><i class="fa-solid fa-circle-notch fa-spin"></i> Cargando asociados...</td></tr>';
+  if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:30px; color:#64748b;"><i class="fa-solid fa-circle-notch fa-spin"></i> Cargando emprendimientos asociados...</td></tr>';
 
   try {
     const res = await fetch('/api/admin/associates');
     allCachedAssociates = await res.json();
     renderAssociatesTable(allCachedAssociates);
     updateAssociatesKpi(allCachedAssociates);
+    populateAdminAiStoreDropdown(allCachedAssociates);
   } catch (e) {
-    console.error("Error cargando asociados:", e);
-    if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#ef4444; padding:20px;">Error al cargar la red de asociados.</td></tr>';
+    console.error("Error cargando emprendimientos:", e);
+    if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#ef4444; padding:20px;">Error al cargar los emprendimientos asociados.</td></tr>';
   }
+}
+
+function populateAdminAiStoreDropdown(list) {
+  const sel = document.getElementById('adminAiStoreSelect');
+  if (!sel || !list || !list.length) return;
+  sel.innerHTML = list.map(a => `<option value="${a.code}">${a.category_focus || a.name} (${a.owner_name || a.code})</option>`).join('');
 }
 
 function updateAssociatesKpi(associates) {
@@ -1387,11 +1394,11 @@ function renderAssociatesTable(list) {
     tbody.innerHTML = `
       <tr>
         <td colspan="9" style="text-align:center; padding:40px 20px; color:#64748b;">
-          <div style="font-size:1.8rem; margin-bottom:8px; color:#94a3b8;"><i class="fa-solid fa-users-slash"></i></div>
-          <p style="font-size:0.95rem; font-weight:600; margin:0 0 4px 0; color:#334155;">No hay asociados registrados todavía</p>
-          <p style="font-size:0.85rem; margin:0 0 16px 0;">Empezá a sumar familiares, amigos o revendedores para generar ventas desde WhatsApp.</p>
+          <div style="font-size:1.8rem; margin-bottom:8px; color:#94a3b8;"><i class="fa-solid fa-store"></i></div>
+          <p style="font-size:0.95rem; font-weight:600; margin:0 0 4px 0; color:#334155;">No hay emprendimientos asociados todavía</p>
+          <p style="font-size:0.85rem; margin:0 0 16px 0;">Sumá emprendimientos familiares o amigos para que tengan su propia vidriera en la web.</p>
           <button class="btn-primary" onclick="openAssociateModal()" style="background:#10b981; margin:0 auto;">
-            <i class="fa-solid fa-user-plus"></i> Registrar Primer Asociado
+            <i class="fa-solid fa-plus"></i> Asociar Primer Emprendimiento
           </button>
         </td>
       </tr>
@@ -1402,21 +1409,18 @@ function renderAssociatesTable(list) {
   tbody.innerHTML = list.map(a => {
     const phoneClean = (a.phone || '').replace(/\D/g, '');
     const waUrl = phoneClean ? `https://wa.me/${phoneClean}` : '#';
-    const refLink = a.referral_url || `https://ecomarvex.com/?ref=${a.code}`;
+    const storeLink = a.store_url || `https://ecomarvex.com/?tienda=${a.code}`;
+    const commRate = a.commission_rate !== undefined && a.commission_rate !== null ? a.commission_rate : 7;
     const commText = a.commission_type === 'fixed'
-      ? `$${(a.fixed_amount || 4000).toLocaleString('es-AR')} fijo / perfume`
-      : `${a.commission_rate || 15}% s/ venta`;
+      ? `$${(a.fixed_amount || 1500).toLocaleString('es-AR')} fijo / pedido`
+      : (commRate === 0 ? '0% (Propio)' : `${commRate}% s/ venta`);
 
     const pendingStyle = (a.pending_balance > 0)
       ? 'color:#dc2626; font-weight:800; background:#fee2e2; padding:3px 8px; border-radius:6px; display:inline-block;'
       : 'color:#16a34a; font-weight:700; background:#dcfce7; padding:3px 8px; border-radius:6px; display:inline-block;';
 
-    const statusBadge = (a.status === 'activo')
-      ? '<span style="background:#dcfce7; color:#166534; padding:3px 8px; border-radius:6px; font-size:0.75rem; font-weight:700;">Activo</span>'
-      : '<span style="background:#f1f5f9; color:#475569; padding:3px 8px; border-radius:6px; font-size:0.75rem; font-weight:700;">Pausado</span>';
-
     const payoutBtn = (a.pending_balance > 0)
-      ? `<button class="btn-sm-action" style="background:#059669; color:white; padding:5px 8px;" onclick="openPayoutModal(${a.id})" title="Registrar pago de comisiones pendientes">
+      ? `<button class="btn-sm-action" style="background:#059669; color:white; padding:5px 8px;" onclick="openPayoutModal(${a.id})" title="Registrar liquidación de comisión">
            <i class="fa-solid fa-money-bill-transfer"></i> Liquidar
          </button>`
       : '';
@@ -1424,47 +1428,51 @@ function renderAssociatesTable(list) {
     return `
       <tr>
         <td>
-          <div style="font-weight:700; color:#1e293b;">${a.name}</div>
-          <div style="font-size:0.8rem; color:#64748b; display:flex; align-items:center; gap:6px;">
+          <div style="font-weight:800; color:#0f172a;">${a.category_focus || a.name}</div>
+          <div style="font-size:0.8rem; color:#475569; font-weight:600;">Titular: ${a.owner_name || '-'}</div>
+          <div style="font-size:0.78rem; color:#64748b; display:flex; align-items:center; gap:6px;">
             <span>${a.phone || '-'}</span>
             ${phoneClean ? `<a href="${waUrl}" target="_blank" style="color:#22c55e;" title="Chatear por WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>` : ''}
           </div>
-          ${a.notes ? `<small style="color:#94a3b8; font-size:0.75rem; display:block;">${a.notes}</small>` : ''}
         </td>
         <td>
           <div style="display:flex; align-items:center; gap:6px;">
-            <span style="background:#ecfdf5; color:#065f46; font-weight:800; padding:2px 8px; border-radius:6px; font-size:0.85rem; border:1px solid #a7f3d0;">
-              ${a.code}
-            </span>
-            <button class="btn-sm-action" style="padding:4px 7px; background:#f1f5f9; color:#475569;" onclick="copyAssociateLink('${refLink}', this)" title="Copiar link de referido">
+            <a href="/?tienda=${a.code}" target="_blank" style="background:#eff6ff; color:#1d4ed8; font-weight:800; padding:3px 8px; border-radius:6px; font-size:0.82rem; border:1px solid #bfdbfe; text-decoration:none;">
+              <i class="fa-solid fa-up-right-from-square"></i> ?tienda=${a.code}
+            </a>
+            <button class="btn-sm-action" style="padding:4px 7px; background:#f1f5f9; color:#475569;" onclick="copyAssociateLink('${storeLink}', this)" title="Copiar link de su tienda">
               <i class="fa-solid fa-copy"></i>
             </button>
           </div>
-          <small style="font-size:0.75rem; color:#64748b; word-break:break-all;">?ref=${a.code}</small>
+          <small style="font-size:0.74rem; color:#64748b;">ecomarvex.com/tienda/${a.code}</small>
+        </td>
+        <td>
+          <span style="background:#f1f5f9; color:#334155; padding:3px 9px; border-radius:12px; font-size:0.82rem; font-weight:700;">
+            ${a.products_count || 0} publicados
+          </span>
         </td>
         <td><strong style="color:#0f766e;">${commText}</strong></td>
         <td>
-          <div style="font-size:0.85rem; color:#334155; font-family:monospace; font-weight:600;">${a.payment_info || '<span style="color:#94a3b8; font-family:inherit;">Sin alias</span>'}</div>
+          <div style="font-size:0.84rem; color:#334155; font-family:monospace; font-weight:600;">${a.payment_info || '<span style="color:#94a3b8; font-family:inherit;">A definir</span>'}</div>
         </td>
         <td>
-          <strong>${a.approved_orders_count || 0} pedidos</strong> (${a.total_items_sold || 0} unid.)<br>
+          <strong>${a.approved_orders_count || 0} ventas</strong> (${a.total_items_sold || 0} unid.)<br>
           <span style="font-size:0.8rem; color:#64748b;">$${(a.total_sales || 0).toLocaleString('es-AR')}</span>
         </td>
         <td>
           <strong style="color:#047857;">$${(a.total_earned || 0).toLocaleString('es-AR')}</strong><br>
-          <small style="color:#64748b;">Pagado: $${(a.total_paid || 0).toLocaleString('es-AR')}</small>
+          <small style="color:#64748b;">Neto empr: $${(a.entrepreneur_net || 0).toLocaleString('es-AR')}</small>
         </td>
         <td>
           <div style="${pendingStyle}">$${(a.pending_balance || 0).toLocaleString('es-AR')}</div>
         </td>
-        <td>${statusBadge}</td>
         <td>
           <div style="display:flex; align-items:center; gap:6px;">
             ${payoutBtn}
-            <button class="btn-sm-action" style="background:#f8fafc; border:1px solid #cbd5e1; color:#334155; padding:5px 8px;" onclick="openAssociateModal(${a.id})" title="Editar asociado">
+            <button class="btn-sm-action" style="background:#f8fafc; border:1px solid #cbd5e1; color:#334155; padding:5px 8px;" onclick="openAssociateModal(${a.id})" title="Editar emprendimiento">
               <i class="fa-solid fa-pen-to-square"></i>
             </button>
-            <button class="btn-sm-action" style="background:#fff1f2; border:1px solid #fecdd3; color:#e11d48; padding:5px 8px;" onclick="deleteAssociate(${a.id}, '${a.name.replace(/'/g, "\\'")}')" title="Eliminar asociado">
+            <button class="btn-sm-action" style="background:#fff1f2; border:1px solid #fecdd3; color:#e11d48; padding:5px 8px;" onclick="deleteAssociate(${a.id}, '${a.name.replace(/'/g, "\\'")}')" title="Eliminar emprendimiento">
               <i class="fa-solid fa-trash-can"></i>
             </button>
           </div>
@@ -1482,8 +1490,9 @@ function filterAssociatesTable() {
   }
   const filtered = allCachedAssociates.filter(a => 
     (a.name || '').toLowerCase().includes(q) || 
+    (a.owner_name || '').toLowerCase().includes(q) || 
     (a.code || '').toLowerCase().includes(q) || 
-    (a.phone || '').includes(q)
+    (a.category_focus || '').toLowerCase().includes(q)
   );
   renderAssociatesTable(filtered);
 }
@@ -1500,21 +1509,24 @@ function openAssociateModal(assocId = null) {
   if (assocId) {
     const a = allCachedAssociates.find(x => x.id === assocId);
     if (a) {
-      title.innerHTML = '<i class="fa-solid fa-user-pen"></i> Editar Asociado';
+      title.innerHTML = '<i class="fa-solid fa-store"></i> Editar Emprendimiento Asociado';
       document.getElementById('assocId').value = a.id;
       document.getElementById('assocName').value = a.name;
+      if (document.getElementById('assocOwnerName')) document.getElementById('assocOwnerName').value = a.owner_name || '';
+      if (document.getElementById('assocCategoryFocus')) document.getElementById('assocCategoryFocus').value = a.category_focus || a.name;
+      if (document.getElementById('assocDescription')) document.getElementById('assocDescription').value = a.description || '';
       document.getElementById('assocPhone').value = a.phone;
       document.getElementById('assocCode').value = a.code;
       document.getElementById('assocCommType').value = a.commission_type || 'percentage';
-      document.getElementById('assocCommValue').value = a.commission_type === 'fixed' ? (a.fixed_amount || 4000) : (a.commission_rate || 15);
+      document.getElementById('assocCommValue').value = a.commission_type === 'fixed' ? (a.fixed_amount || 1500) : (a.commission_rate !== undefined ? a.commission_rate : 7);
       document.getElementById('assocPaymentInfo').value = a.payment_info || '';
       document.getElementById('assocNotes').value = a.notes || '';
       onAssocCommTypeChange();
     }
   } else {
-    title.innerHTML = '<i class="fa-solid fa-user-plus"></i> Registrar Nuevo Asociado';
+    title.innerHTML = '<i class="fa-solid fa-store"></i> Asociar Nuevo Emprendimiento / Tienda';
     document.getElementById('assocCommType').value = 'percentage';
-    document.getElementById('assocCommValue').value = '15';
+    document.getElementById('assocCommValue').value = '7';
     onAssocCommTypeChange();
   }
 
@@ -1543,11 +1555,11 @@ function onAssocCommTypeChange() {
   const label = document.getElementById('assocCommValLabel');
   const valInput = document.getElementById('assocCommValue');
   if (type === 'fixed') {
-    if (label) label.innerText = 'Comisión Fija por Perfume ($)';
-    if (valInput && (!valInput.value || valInput.value === '15')) valInput.value = '4000';
+    if (label) label.innerText = 'Aporte Fijo por Pedido ($)';
+    if (valInput && (!valInput.value || valInput.value === '7')) valInput.value = '1500';
   } else {
-    if (label) label.innerText = 'Comisión (%)';
-    if (valInput && valInput.value === '4000') valInput.value = '15';
+    if (label) label.innerText = 'Comisión Plataforma (%)';
+    if (valInput && valInput.value === '1500') valInput.value = '7';
   }
 }
 
@@ -1555,6 +1567,9 @@ async function saveAssociate(e) {
   e.preventDefault();
   const assocId = document.getElementById('assocId').value;
   const name = document.getElementById('assocName').value.trim();
+  const ownerName = document.getElementById('assocOwnerName') ? document.getElementById('assocOwnerName').value.trim() : '';
+  const categoryFocus = document.getElementById('assocCategoryFocus') ? document.getElementById('assocCategoryFocus').value.trim() : name;
+  const description = document.getElementById('assocDescription') ? document.getElementById('assocDescription').value.trim() : '';
   const phone = document.getElementById('assocPhone').value.trim();
   const code = document.getElementById('assocCode').value.trim().toLowerCase();
   const commType = document.getElementById('assocCommType').value;
@@ -1565,11 +1580,14 @@ async function saveAssociate(e) {
   const payload = {
     id: assocId ? parseInt(assocId) : null,
     name: name,
+    owner_name: ownerName,
+    category_focus: categoryFocus,
+    description: description,
     phone: phone,
     code: code,
     commission_type: commType,
-    commission_rate: commType === 'percentage' ? commVal : 15.0,
-    fixed_amount: commType === 'fixed' ? commVal : 4000.0,
+    commission_rate: commType === 'percentage' ? commVal : 7.0,
+    fixed_amount: commType === 'fixed' ? commVal : 1500.0,
     payment_info: paymentInfo,
     notes: notes,
     status: 'activo'
@@ -1582,13 +1600,82 @@ async function saveAssociate(e) {
       body: JSON.stringify(payload)
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || 'Error al guardar asociado');
+    if (!res.ok) throw new Error(data.detail || 'Error al guardar emprendimiento');
 
     closeAssociateModal();
     loadAssociates();
-    alert(`¡Asociado "${name}" guardado con éxito! Su link es https://ecomarvex.com/?ref=${data.code}`);
+    alert(`¡Emprendimiento "${name}" guardado con éxito!\nSu vidriera propia es: https://ecomarvex.com/?tienda=${data.code}`);
   } catch (err) {
     alert("Error: " + err.message);
+  }
+}
+
+async function handleAdminAiPhotoUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const fb = document.getElementById('adminAiPhotoFeedback');
+  if (fb) {
+    fb.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Subiendo imagen...';
+    fb.style.color = '#0284c7';
+  }
+  const formData = new FormData();
+  formData.append('file', file);
+  try {
+    const res = await fetch('/api/admin/upload', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (res.ok && data.image_url) {
+      document.getElementById('adminAiPhotoUrl').value = data.image_url;
+      if (fb) {
+        fb.innerHTML = '<i class="fa-solid fa-circle-check"></i> ¡Foto subida con éxito!';
+        fb.style.color = '#16a34a';
+      }
+    } else {
+      throw new Error(data.detail || 'Error subiendo imagen');
+    }
+  } catch (err) {
+    if (fb) {
+      fb.innerText = 'Error: ' + err.message;
+      fb.style.color = '#dc2626';
+    }
+  }
+}
+
+async function adminPublishAssociateProductAi(e) {
+  e.preventDefault();
+  const btn = document.getElementById('adminAiPublishBtn');
+  const storeCode = document.getElementById('adminAiStoreSelect').value;
+  const rawText = document.getElementById('adminAiRawText').value.trim();
+  const imageUrl = document.getElementById('adminAiPhotoUrl').value.trim();
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> La IA está redactando y publicando...';
+
+  try {
+    const res = await fetch('/api/associates/publish-ai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        store_code: storeCode,
+        raw_text: rawText,
+        image_url: imageUrl
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Error al publicar con IA');
+
+    document.getElementById('adminAiRawText').value = '';
+    document.getElementById('adminAiPhotoUrl').value = '';
+    if (document.getElementById('adminAiPhotoFile')) document.getElementById('adminAiPhotoFile').value = '';
+    if (document.getElementById('adminAiPhotoFeedback')) document.getElementById('adminAiPhotoFeedback').innerText = 'Producto publicado.';
+
+    loadAssociates();
+    if (typeof loadProducts === 'function') loadProducts();
+    alert(`¡Publicado con éxito en la tienda "${data.store_name}"!\n\n• Título IA: ${data.title}\n• Precio: $${data.sale_price.toLocaleString('es-AR')}\n• Vidriera: ${data.store_url}`);
+  } catch (err) {
+    alert('Error: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Procesar con IA y Publicar en su Tienda';
   }
 }
 

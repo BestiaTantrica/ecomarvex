@@ -487,20 +487,23 @@ function closeSuccessModal() {
 
 function checkUrlParams() {
   const params = new URLSearchParams(window.location.search);
-  const refParam = params.get('ref');
-  if (refParam && refParam.trim()) {
-    const cleanRef = refParam.trim().toLowerCase();
-    localStorage.setItem('ecomarvex_ref', cleanRef);
-    sessionStorage.setItem('ecomarvex_ref', cleanRef);
-  }
-
-  // Mostrar banner de referido si existe
-  const activeRef = localStorage.getItem('ecomarvex_ref');
-  const banner = document.getElementById('referredBanner');
-  const nameEl = document.getElementById('referredCodeName');
-  if (activeRef && banner && nameEl) {
-    nameEl.innerText = activeRef;
-    banner.style.display = 'block';
+  const tiendaParam = params.get('tienda') || params.get('ref');
+  if (tiendaParam && tiendaParam.trim()) {
+    const cleanStore = tiendaParam.trim().toLowerCase();
+    localStorage.setItem('ecomarvex_ref', cleanStore);
+    sessionStorage.setItem('ecomarvex_ref', cleanStore);
+    // Activar vidriera de la tienda si coincide con una píldora de emprendimiento
+    const pillBtn = document.querySelector(`.store-pill[data-store-pill="${cleanStore}"]`);
+    if (pillBtn) {
+      pillBtn.click();
+    } else {
+      const banner = document.getElementById('referredBanner');
+      const nameEl = document.getElementById('referredCodeName');
+      if (banner && nameEl) {
+        nameEl.innerText = cleanStore;
+        banner.style.display = 'block';
+      }
+    }
   }
 
   const successOrder = params.get('order_success');
@@ -511,6 +514,154 @@ function checkUrlParams() {
   const prodId = params.get('producto') || params.get('p');
   if (prodId) {
     openProductModal(parseInt(prodId));
+  }
+}
+
+let currentActiveStoreSlug = 'all';
+
+function filterStore(storeSlug, storeName = '', storeDesc = '', categoryFocus = '') {
+  currentActiveStoreSlug = storeSlug;
+
+  // Actualizar estado visual de los botones de tiendas
+  document.querySelectorAll('.store-pill').forEach(btn => {
+    const isTarget = btn.getAttribute('data-store-pill') === storeSlug;
+    btn.classList.toggle('active', isTarget);
+    if (isTarget) {
+      btn.style.background = '#0284c7';
+      btn.style.color = '#fff';
+      btn.style.borderColor = '#0284c7';
+    } else {
+      btn.style.background = '#f8fafc';
+      btn.style.color = '#1e293b';
+      btn.style.borderColor = '#cbd5e1';
+    }
+  });
+
+  const header = document.getElementById('activeStoreHeader');
+  const titleEl = document.getElementById('activeStoreTitle');
+  const descEl = document.getElementById('activeStoreDesc');
+
+  if (storeSlug === 'all') {
+    if (header) header.style.display = 'none';
+    document.querySelectorAll('.product-card').forEach(card => {
+      card.style.display = 'flex';
+    });
+    return;
+  }
+
+  if (header && titleEl && descEl) {
+    titleEl.innerText = storeName || storeSlug.toUpperCase();
+    descEl.innerText = storeDesc || 'Vidriera de productos propios en EcoMarvex Marketplace.';
+    header.style.display = 'flex';
+  }
+
+  let visibleCount = 0;
+  document.querySelectorAll('.product-card').forEach(card => {
+    const cardStore = (card.getAttribute('data-store') || 'ecomarvex').toLowerCase();
+    const cardCat = (card.getAttribute('data-category') || '').toLowerCase();
+    const matchStore = (cardStore === storeSlug.toLowerCase()) ||
+      (categoryFocus && cardCat.includes(categoryFocus.toLowerCase())) ||
+      (storeSlug === 'ecomarvex' && (cardStore === 'ecomarvex' || cardCat.includes('perfume') || cardCat.includes('inmediato') || cardCat.includes('árabe')));
+
+    if (matchStore) {
+      card.style.display = 'flex';
+      visibleCount++;
+    } else {
+      card.style.display = 'none';
+    }
+  });
+}
+
+function copyCurrentStoreLink() {
+  const url = currentActiveStoreSlug && currentActiveStoreSlug !== 'all'
+    ? `${window.location.origin}/?tienda=${currentActiveStoreSlug}`
+    : window.location.origin;
+  navigator.clipboard.writeText(url).then(() => {
+    alert(`¡Enlace de la tienda copiado!\n${url}\n\nYa podés pegarlo en tu WhatsApp, estados o Instagram.`);
+  });
+}
+
+function openEntrepreneurAiModal() {
+  const modal = document.getElementById('entrepreneurAiModal');
+  if (!modal) return;
+  if (currentActiveStoreSlug && currentActiveStoreSlug !== 'all' && currentActiveStoreSlug !== 'ecomarvex') {
+    const sel = document.getElementById('entStoreSelect');
+    if (sel) sel.value = currentActiveStoreSlug;
+  }
+  modal.classList.add('open');
+}
+
+function closeEntrepreneurAiModal() {
+  const modal = document.getElementById('entrepreneurAiModal');
+  if (modal) modal.classList.remove('open');
+}
+
+async function handleEntrepreneurPhotoUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('entPhotoStatus');
+  if (statusEl) {
+    statusEl.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Subiendo imagen...';
+    statusEl.style.color = '#0284c7';
+  }
+  const formData = new FormData();
+  formData.append('file', file);
+  try {
+    const res = await fetch('/api/admin/upload', {
+      method: 'POST',
+      body: formData
+    });
+    const data = await res.json();
+    if (res.ok && data.image_url) {
+      document.getElementById('entUploadedImageUrl').value = data.image_url;
+      if (statusEl) {
+        statusEl.innerHTML = '<i class="fa-solid fa-circle-check"></i> ¡Foto cargada y lista para la IA!';
+        statusEl.style.color = '#16a34a';
+      }
+    } else {
+      throw new Error(data.detail || 'Error al subir foto');
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.innerText = 'No se pudo subir la foto: ' + err.message;
+      statusEl.style.color = '#dc2626';
+    }
+  }
+}
+
+async function submitEntrepreneurAiProduct(e) {
+  e.preventDefault();
+  const btn = document.getElementById('entSubmitBtn');
+  const storeCode = document.getElementById('entStoreSelect').value;
+  const rawText = document.getElementById('entRawText').value.trim();
+  const imageUrl = document.getElementById('entUploadedImageUrl').value.trim();
+  const customPrice = document.getElementById('entCustomPrice').value;
+  const customStock = document.getElementById('entCustomStock').value;
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> La IA está armando y publicando tu aviso...';
+
+  try {
+    const res = await fetch('/api/associates/publish-ai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        store_code: storeCode,
+        raw_text: rawText,
+        image_url: imageUrl,
+        sale_price: customPrice ? parseFloat(customPrice) : null,
+        stock: customStock ? parseInt(customStock) : 5
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Error al publicar con IA');
+
+    alert(`¡Producto publicado con éxito en ${data.store_name}!\n\nTítulo creado por IA: ${data.title}\nPrecio: $${data.sale_price.toLocaleString('es-AR')}`);
+    window.location.href = `/?tienda=${storeCode}`;
+  } catch (err) {
+    alert('Error: ' + err.message);
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Procesar con IA y Publicar en mi Tienda';
   }
 }
 
@@ -579,11 +730,12 @@ async function openProductModal(productId) {
   }
 
   // Textos y Logística
-  if (originTag) originTag.innerHTML = `<i class="fa-solid fa-location-dot"></i> ${p.shipping_origin || 'Buenos Aires (Stock Inmediato)'}`;
-  if (dispatchTag) dispatchTag.innerHTML = `<i class="fa-solid fa-clock"></i> ${p.dispatch_time || 'Despacho en 24 hs'}`;
+  const isOnDemand = (p.stock === 0) || (p.dispatch_time && p.dispatch_time.includes('7 a 15')) || (p.shipping_origin && p.shipping_origin.includes('Rosario'));
+  if (originTag) originTag.innerHTML = `<i class="fa-solid fa-location-dot"></i> ${isOnDemand ? 'Despacho desde Rosario (Por Encargo)' : (p.shipping_origin || 'Buenos Aires (Stock Inmediato)')}`;
+  if (dispatchTag) dispatchTag.innerHTML = `<i class="fa-solid fa-clock"></i> ${isOnDemand ? 'A Pedido (7 a 15 días)' : (p.dispatch_time || 'Despacho en 24 hs')}`;
   if (titleEl) titleEl.innerText = p.title;
-  if (supplierEl) supplierEl.innerText = (p.supplier_name && !p.supplier_name.includes('Dropsheable')) ? p.supplier_name : 'EcoMarvex (Stock Propio)';
-  if (skuEl) skuEl.innerText = p.supplier_sku ? `SKU: ${p.supplier_sku}` : `Presentación: 50ml Eau de Parfum`;
+  if (supplierEl) supplierEl.innerText = (p.store_name && p.store_name !== 'EcoMarvex Perfumería') ? p.store_name : ((p.supplier_name && !p.supplier_name.includes('Dropsheable')) ? p.supplier_name : 'EcoMarvex (Stock Propio)');
+  if (skuEl) skuEl.innerText = p.supplier_sku ? `SKU: ${p.supplier_sku}` : (p.store_slug && p.store_slug !== 'ecomarvex' ? `Emprendimiento: ${p.store_name || p.store_slug}` : `Presentación: 50ml Eau de Parfum`);
 
   // Precios y Descuento
   const salePrice = p.sale_price || 0;
@@ -620,16 +772,15 @@ async function openProductModal(productId) {
 
   // Botón directo a WhatsApp para consultar
   if (waBtn) {
-    const phone = (window.STORE_CONFIG && window.STORE_CONFIG.whatsappPhone) || '5491100000000';
+    const rawSellerPhone = (p.seller_whatsapp || '').replace(/\D/g, '');
+    const phone = rawSellerPhone || (window.STORE_CONFIG && window.STORE_CONFIG.whatsappPhone) || '5491100000000';
     let msg = `¡Hola! Quería consultar por el producto "${p.title}" ($${salePrice.toLocaleString('es-AR')}) que vi en EcoMarvex.`;
-    if (p.dispatch_time && (p.dispatch_time.includes('7 a 15') || p.dispatch_time.includes('Rosario'))) {
+    if (isOnDemand) {
       msg = `¡Hola EcoMarvex! Quiero encargar a pedido el perfume "${p.title}" (50ml EDP) con plazo estimado de 7 a 15 días (envío desde Rosario).`;
-    } else if (p.stock === 0) {
-      msg = `¡Hola EcoMarvex! Vi que el perfume "${p.title}" no tiene stock inmediato. ¿Se puede encargar a pedido?`;
     }
     const refCode = localStorage.getItem('ecomarvex_ref') || sessionStorage.getItem('ecomarvex_ref');
     if (refCode) {
-      msg += ` (Recomendado por asociado: ${refCode})`;
+      msg += ` (Tienda: ${refCode})`;
     }
     waBtn.href = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
   }

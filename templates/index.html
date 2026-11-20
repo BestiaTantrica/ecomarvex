@@ -89,6 +89,50 @@
     </div>
   </section>
 
+  <!-- Barra de Emprendimientos & Tiendas Asociadas (Marketplace Familiar) -->
+  <section class="container" style="margin-top: 18px; margin-bottom: 10px;">
+    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <span style="font-size: 0.78rem; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.5px; margin-right: 4px;">
+          <i class="fa-solid fa-store" style="color:#0284c7;"></i> Tiendas Asociadas:
+        </span>
+        <button class="store-pill active" data-store-pill="all" onclick="filterStore('all')" style="padding: 6px 13px; border-radius: 20px; border: 1px solid #0284c7; background: #0284c7; color: #fff; font-size: 0.83rem; font-weight: 700; cursor: pointer;">
+          🏪 Todo el Marketplace
+        </button>
+        <button class="store-pill" data-store-pill="ecomarvex" onclick="filterStore('ecomarvex', 'EcoMarvex Perfumería', 'Fragancias Eau de Parfum en stock inmediato y por encargo a laboratorio.')" style="padding: 6px 13px; border-radius: 20px; border: 1px solid #cbd5e1; background: #f8fafc; color: #1e293b; font-size: 0.83rem; font-weight: 600; cursor: pointer;">
+          ✨ Perfumería
+        </button>
+        {% for st in associated_stores %}
+        <button class="store-pill" data-store-pill="{{ st.code }}" onclick="filterStore('{{ st.code }}', '{{ st.name|replace("'", "\\'") }}', '{{ (st.description or '')|replace("'", "\\'") }}', '{{ st.category_focus|replace("'", "\\'") }}')" style="padding: 6px 13px; border-radius: 20px; border: 1px solid #cbd5e1; background: #f8fafc; color: #1e293b; font-size: 0.83rem; font-weight: 600; cursor: pointer;">
+          {{ st.category_focus or st.name }}
+        </button>
+        {% endfor %}
+      </div>
+      <button onclick="openEntrepreneurAiModal()" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #38bdf8; border: 1px solid #334155; padding: 7px 14px; border-radius: 10px; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> Publicar mi Producto con IA
+      </button>
+    </div>
+
+    <!-- Encabezado Dinámico cuando se visita la Vidriera Propia de un Emprendimiento (?tienda=...) -->
+    <div id="activeStoreHeader" style="display:none; margin-top: 12px; background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: white; border-radius: 14px; padding: 18px 22px; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+      <div>
+        <span style="background: rgba(56,189,248,0.2); color: #7dd3fc; padding: 3px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase;">
+          <i class="fa-solid fa-shop"></i> Vidriera Oficial de Emprendimiento Asociado
+        </span>
+        <h2 id="activeStoreTitle" style="margin: 6px 0 4px 0; font-size: 1.35rem; font-weight: 800; color: #fff;"></h2>
+        <p id="activeStoreDesc" style="margin: 0; font-size: 0.9rem; color: #cbd5e1;"></p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button onclick="copyCurrentStoreLink()" style="background: rgba(255,255,255,0.15); color: white; border: 1px solid rgba(255,255,255,0.3); padding: 8px 14px; border-radius: 8px; font-size: 0.83rem; font-weight: 700; cursor: pointer;">
+          <i class="fa-solid fa-share-nodes"></i> Compartir Link de esta Tienda
+        </button>
+        <button onclick="openEntrepreneurAiModal()" style="background: #10b981; color: white; border: none; padding: 8px 14px; border-radius: 8px; font-size: 0.83rem; font-weight: 700; cursor: pointer;">
+          <i class="fa-solid fa-camera"></i> + Subir Producto a esta Tienda
+        </button>
+      </div>
+    </div>
+  </section>
+
   <!-- Categorías -->
   <section class="container categories-bar">
     <button class="cat-pill active" onclick="filterCategory('Todos')">Todos los productos</button>
@@ -121,7 +165,7 @@
   <main class="container catalog-section">
     <div id="productsGrid" class="products-grid">
       {% for p in products %}
-      <div class="product-card" data-category="{{ p.category }}" data-title="{{ p.title|lower }}" onclick="openProductModal({{ p.id }})">
+      <div class="product-card" data-category="{{ p.category }}" data-store="{{ p.store_slug or 'ecomarvex' }}" data-title="{{ p.title|lower }}" onclick="openProductModal({{ p.id }})">
         <div class="card-img-wrap">
           {% if p.image_url %}
             <img src="{{ p.image_url }}" alt="{{ p.title }}" loading="lazy">
@@ -129,10 +173,8 @@
             <div class="img-placeholder"><i class="fa-solid fa-image"></i></div>
           {% endif %}
           <span class="badge-cat">{{ p.category }}</span>
-          {% if '7 a 15' in (p.dispatch_time or '') or 'Rosario' in (p.shipping_origin or '') %}
-            <span class="badge-featured" style="background:#f59e0b; color:#fff;">⏳ A Pedido (7-15 días aprox.)</span>
-          {% elif p.stock == 0 %}
-            <span class="badge-featured" style="background:#ef4444; color:#fff;">Agotado en mano</span>
+          {% if '7 a 15' in (p.dispatch_time or '') or 'Rosario' in (p.shipping_origin or '') or p.stock == 0 %}
+            <span class="badge-featured" style="background:#f59e0b; color:#fff;">⏳ A Pedido (7 a 15 días)</span>
           {% elif p.featured %}
             <span class="badge-featured">⭐ Destacado</span>
           {% endif %}
@@ -144,8 +186,13 @@
           <h3 class="card-title">{{ p.title }}</h3>
           <p class="card-desc">{{ p.description }}</p>
           <div class="product-logistics-tag">
-            <span class="origin-tag"><i class="fa-solid fa-location-dot"></i> {{ p.shipping_origin or 'Stock Inmediato' }}</span>
-            <span class="dispatch-tag"><i class="fa-solid fa-clock"></i> {{ p.dispatch_time or 'Despacho 24 hs' }}</span>
+            {% if p.stock == 0 or '7 a 15' in (p.dispatch_time or '') or 'Rosario' in (p.shipping_origin or '') %}
+              <span class="origin-tag"><i class="fa-solid fa-location-dot"></i> Despacho desde Rosario (Por Encargo)</span>
+              <span class="dispatch-tag"><i class="fa-solid fa-clock"></i> A Pedido (7 a 15 días)</span>
+            {% else %}
+              <span class="origin-tag"><i class="fa-solid fa-location-dot"></i> {{ p.shipping_origin or 'Stock Inmediato' }}</span>
+              <span class="dispatch-tag"><i class="fa-solid fa-clock"></i> {{ p.dispatch_time or 'Despacho 24 hs' }}</span>
+            {% endif %}
           </div>
           <div class="card-pricing">
             {% if p.discount_price > p.sale_price %}
@@ -158,10 +205,8 @@
           </div>
           <div class="card-footer" onclick="event.stopPropagation()">
             <span class="stock-info">
-              {% if '7 a 15' in (p.dispatch_time or '') or 'Rosario' in (p.shipping_origin or '') %}
-                <i class="fa-solid fa-hourglass-half" style="color:#d97706;"></i> <strong style="color:#b45309;">Por Encargo (7-15 días aprox.)</strong>
-              {% elif p.stock == 0 %}
-                <i class="fa-solid fa-circle-xmark" style="color:#ef4444;"></i> <strong style="color:#dc2626;">Sin stock inmediato</strong>
+              {% if '7 a 15' in (p.dispatch_time or '') or 'Rosario' in (p.shipping_origin or '') or p.stock == 0 %}
+                <i class="fa-solid fa-hourglass-half" style="color:#d97706;"></i> <strong style="color:#b45309;">A Pedido (7 a 15 días)</strong>
               {% elif p.stock == 1 %}
                 <i class="fa-solid fa-fire" style="color:#d97706;"></i> <strong style="color:#b45309;">¡Última unidad en mano!</strong>
               {% else %}
@@ -543,25 +588,79 @@
     </div>
   </section>
 
-  <!-- Sección Convocatoria Red de Asociados / Revendedores -->
+  <!-- Sección Marketplace de Emprendimientos Asociados -->
   <section class="container" style="margin: 2.5rem auto 1.5rem auto;">
-    <div style="background: linear-gradient(135deg, #064e3b 0%, #047857 100%); color: #ffffff; border-radius: 16px; padding: 26px 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; box-shadow: 0 4px 18px rgba(6,78,59,0.2);">
-      <div style="max-width: 660px;">
-        <span style="display: inline-block; background: rgba(255,255,255,0.2); color: #a7f3d0; font-size: 0.8rem; font-weight: 700; padding: 4px 10px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
-          <i class="fa-solid fa-users-viewfinder"></i> Oportunidad de Ingresos
+    <div style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: #ffffff; border-radius: 16px; padding: 26px 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; box-shadow: 0 4px 18px rgba(15,23,42,0.2);">
+      <div style="max-width: 680px;">
+        <span style="display: inline-block; background: rgba(56,189,248,0.2); color: #7dd3fc; font-size: 0.8rem; font-weight: 700; padding: 4px 10px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
+          <i class="fa-solid fa-store"></i> Comunidad de Emprendimientos Asociados
         </span>
-        <h3 style="font-size: 1.35rem; font-weight: 800; margin: 0 0 6px 0; color: #fff;">¿Querés generar un ingreso extra desde tu celular?</h3>
+        <h3 style="font-size: 1.35rem; font-weight: 800; margin: 0 0 6px 0; color: #fff;">¿Tenés un emprendimiento propio y querés tu propia tienda web sin vueltas?</h3>
         <p style="font-size: 0.92rem; color: #e2e8f0; margin: 0; line-height: 1.5;">
-          Sumate como <strong>Asociado de Ventas</strong> de EcoMarvex y ganá comisiones directas recomendando nuestros perfumes y productos propios. Sin inversión previa ni comprar stock: te damos el catálogo digital listo con fotos y nosotros nos encargamos de preparar y despachar cada pedido. Cobrás tu comisión directo a tu Alias o CBU.
+          En <strong>EcoMarvex</strong> asociamos pequeños emprendimientos con productos propios (como nuestra línea de <em>Semillas & Campo</em>, <em>Antigüedades</em> o <em>Química & Limpieza</em>). Tenés tu propio link de tienda para compartir y potenciar el tráfico entre todos, subís tus productos directo con nuestra IA enviando la foto y una ficha simple por WhatsApp, y solo dejás una comisión mínima y justa (5% a 7%, sin costos fijos ni abusos) cuando vendés.
         </p>
       </div>
-      <div>
-        <a href="https://wa.me/{{ settings.whatsapp_phone }}?text=¡Hola%20Tomás!%20Vi%20en%20ecomarvex.com%20la%20propuesta%20de%20sumarme%20como%20Asociado%20de%20Ventas%20para%20ganar%20comisiones.%20¿Me%20contás%20cómo%20funciona%20para%20empezar?" target="_blank" style="display: inline-flex; align-items: center; gap: 8px; background: #10b981; color: #ffffff; padding: 13px 22px; border-radius: 10px; font-weight: 700; font-size: 0.95rem; text-decoration: none; box-shadow: 0 4px 12px rgba(16,185,129,0.35); transition: transform 0.2s;">
-          <i class="fa-brands fa-whatsapp" style="font-size: 1.25rem;"></i> Sumarme como Asociado
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <button onclick="openEntrepreneurAiModal()" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #10b981; color: #ffffff; border: none; padding: 12px 20px; border-radius: 10px; font-weight: 700; font-size: 0.92rem; cursor: pointer; box-shadow: 0 4px 12px rgba(16,185,129,0.35);">
+          <i class="fa-solid fa-wand-magic-sparkles"></i> Subir Producto con IA (Emprendedores)
+        </button>
+        <a href="https://wa.me/{{ settings.whatsapp_phone }}?text=¡Hola%20Tomás!%20Tengo%20un%20emprendimiento%20propio%20y%20me%20gustaría%20asociarme%20para%20tener%20mi%20propia%20vidriera%20en%20ecomarvex.com%20y%20subir%20mis%20productos%20con%20la%20IA." target="_blank" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.3); color: #ffffff; padding: 11px 20px; border-radius: 10px; font-weight: 700; font-size: 0.9rem; text-decoration: none;">
+          <i class="fa-brands fa-whatsapp" style="font-size: 1.15rem; color:#4ade80;"></i> Asociar mi Emprendimiento
         </a>
       </div>
     </div>
   </section>
+
+  <!-- Modal Cargador Rápido con IA para Emprendedores Asociados (Foto + Formato WhatsApp) -->
+  <div id="entrepreneurAiModal" class="modal-overlay">
+    <div class="modal-card" style="max-width: 540px; width: 95%;">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-wand-magic-sparkles" style="color:#0284c7;"></i> Publicar Producto en mi Tienda con IA</h3>
+        <button class="close-modal" onclick="closeEntrepreneurAiModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="entrepreneurAiForm" onsubmit="submitEntrepreneurAiProduct(event)" style="padding: 18px;">
+        <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px; padding:12px; margin-bottom:14px; font-size:0.84rem; color:#0369a1; line-height:1.45;">
+          <strong>📲 ¿Cómo funciona?</strong> Elegí tu emprendimiento, subí la foto del producto desde tu celular y escribí los datos básicos (o pegá el mensaje de WhatsApp). Nuestra IA redacta el aviso profesional y lo publica en tu vidriera al instante.
+        </div>
+
+        <div class="form-group" style="margin-bottom:12px;">
+          <label style="font-weight:700; font-size:0.88rem; display:block; margin-bottom:5px;">1. Seleccioná tu Emprendimiento / Tienda *</label>
+          <select id="entStoreSelect" required style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem; font-weight:600;">
+            {% for st in associated_stores %}
+            <option value="{{ st.code }}">{{ st.name }} ({{ st.owner_name }})</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom:12px;">
+          <label style="font-weight:700; font-size:0.88rem; display:block; margin-bottom:5px;">2. Foto del Producto (Desde tu Celular o Galería) *</label>
+          <input type="file" id="entPhotoInput" accept="image/*" onchange="handleEntrepreneurPhotoUpload(event)" style="width:100%; padding:8px; border:1px dashed #0284c7; border-radius:8px; background:#f8fafc;">
+          <input type="hidden" id="entUploadedImageUrl" value="">
+          <div id="entPhotoStatus" style="font-size:0.8rem; color:#64748b; margin-top:4px;">Podés sacar una foto ahora mismo o elegirla de tu teléfono.</div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:12px;">
+          <label style="font-weight:700; font-size:0.88rem; display:block; margin-bottom:5px;">3. Formato Pre-informado o Mensaje de WhatsApp *</label>
+          <textarea id="entRawText" rows="3" required placeholder="Ej: Producto: Detergente concentrado 5 Litros | Precio: 8500 | Stock: 10 | Detalle: Rinde el triple, desengrasante..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.9rem;"></textarea>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:16px;">
+          <div>
+            <label style="font-weight:700; font-size:0.85rem; display:block; margin-bottom:4px;">Precio en $ (Opcional)</label>
+            <input type="number" id="entCustomPrice" placeholder="La IA lo detecta del texto" style="width:100%; padding:9px; border:1px solid #cbd5e1; border-radius:8px;">
+          </div>
+          <div>
+            <label style="font-weight:700; font-size:0.85rem; display:block; margin-bottom:4px;">Stock disponible</label>
+            <input type="number" id="entCustomStock" value="5" min="1" style="width:100%; padding:9px; border:1px solid #cbd5e1; border-radius:8px;">
+          </div>
+        </div>
+
+        <button type="submit" id="entSubmitBtn" class="btn-submit-order" style="width:100%; background:#0284c7;">
+          <i class="fa-solid fa-wand-magic-sparkles"></i> Procesar con IA y Publicar en mi Tienda
+        </button>
+      </form>
+    </div>
+  </div>
 
   <!-- Footer -->
   <footer class="footer">
@@ -576,8 +675,8 @@
         <p><i class="fa-solid fa-lock"></i> Pagos encriptados punto a punto</p>
       </div>
       <div class="footer-col">
-        <h4>Alianzas y Red de Ventas</h4>
-        <p><a href="https://wa.me/{{ settings.whatsapp_phone }}?text=¡Hola!%20Quería%20información%20para%20sumarme%20como%20asociado%20de%20ventas" target="_blank" style="color: #cbd5e1; text-decoration: none; font-size: 0.85rem;"><i class="fa-solid fa-users-line"></i> Red de Asociados (Comisiones)</a></p>
+        <h4>Emprendimientos y Acceso</h4>
+        <p><a href="javascript:void(0)" onclick="openEntrepreneurAiModal()" style="color: #cbd5e1; text-decoration: none; font-size: 0.85rem;"><i class="fa-solid fa-store"></i> Publicar en mi Tienda con IA</a></p>
         <p><a href="https://portaltarotmistico.com" target="_blank" rel="noopener" style="color: #cbd5e1; text-decoration: none; font-size: 0.85rem;"><i class="fa-solid fa-moon"></i> Portal Tarot Místico</a></p>
         <a href="/admin" class="admin-link"><i class="fa-solid fa-lock"></i> Panel Administrador</a>
       </div>

@@ -569,14 +569,12 @@ REGLAS ESTRICTAS DE REDACCIÓN (HUMANO, VENDEDOR Y CERO ROBOT):
 5. DATOS BANCARIOS (CBU/ALIAS): SOLO pásalos si el cliente pregunta expresamente *"cómo te pago"*, *"pásame el CBU"*, *"quiero transferir"* o confirma que se lo reserve.
 6. CIERRE DE VENTA: Remata siempre con una pregunta natural para ayudarlo a definir (ej: "¿Te gustaría que te lo reserve?", "¿Querés que te pase los datos para transferir o preferís con tarjeta en la web?").
 7. EXTENSIÓN: Máximo 2 a 4 líneas cortas. Natural, sin sonar a bot corporativo.
-8. CONSULTAS SOBRE ASOCIADOS / REVENDEDORES / COMISIONES:
-   Si el cliente o interesado pregunta por sumarse como asociado, revendedor o ganar comisiones:
-   Explícale con calidez que en EcoMarvex abrimos cupos para vender fragancias desde el celular con comisión directa por cada venta.
-   - Sin inversión inicial ni compra previa de stock.
-   - Cuentan con catálogo digital con fotos y su link personal de recomendación.
-   - Ganan 15% de comisión (aprox $4.000 por perfume) que se transfiere por Mercado Pago o transferencia por cada pedido confirmado.
-   - Nosotros despachamos y nos encargamos de todo el empaque.
-   Dile que Tomás o el equipo se pondrá en contacto a la brevedad para pasarle su link y el catálogo para que empiece.
+8. CONSULTAS SOBRE EMPRENDIMIENTOS ASOCIADOS / PUBLICAR SUS PROPIOS PRODUCTOS EN LA WEB:
+   Si alguien consulta por asociar su emprendimiento o publicar sus propios productos en ecomarvex.com (ej. antigüedades, semillas, productos químicos, artesanías, etc.):
+   Explícale con calidez que EcoMarvex funciona como una comunidad de emprendimientos asociados donde cada emprendedor tiene su propia vidriera/tienda web dentro del sitio (ej. ecomarvex.com/?tienda=su-marca) para compartir tráfico.
+   - Publicar sus productos es 100% gratis y lo gestionan fácil enviando la foto y una ficha breve por WhatsApp o directo al cargador IA de la web.
+   - El cobro es súper justo y sin vueltas: solo dejan una comisión mínima solidaria (entre 5% y 7%) únicamente cuando se concreta una venta.
+   Dile que Tomás se comunicará para habilitarle su vidriera propia y pasarle el formato de carga rápida.
 
 Devuelve únicamente el texto del mensaje listo para enviar al cliente.
 """
@@ -767,4 +765,74 @@ RESPONDE EXCLUSIVAMENTE UN OBJETO JSON VÁLIDO CON ESTA ESTRUCTURA (sin texto an
             "whatsapp_message": fallback_msg,
             "model_used": "fallback"
         }
+
+def process_associate_product_ai(
+    raw_text: str,
+    store_name: str,
+    category_focus: str,
+    settings: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Convierte un mensaje pre-informado o texto libre de WhatsApp de un emprendedor asociado
+    en una publicación de e-commerce completa y profesional lista para su vidriera."""
+    prompt = f"""
+Eres el asistente de catalogación inteligente de EcoMarvex Marketplace.
+Un emprendedor asociado de la tienda "{store_name}" (Rubro principal: "{category_focus}") envió la siguiente información por WhatsApp o cargador web para publicar un producto propio:
+
+MENSAJE DEL EMPRENDEDOR:
+\"\"\"{raw_text}\"\"\"
+
+Tu tarea es extraer los datos y redactar una publicación comercial atractiva, clara, honesta y persuasiva (estilo argentino profesional).
+Si el mensaje menciona un precio, extráelo como número puro (sin puntos ni signo $). Si no menciona stock, asume 5 (o 1 si es una antigüedad o pieza única).
+
+Devuelve EXCLUSIVAMENTE un objeto JSON válido con esta estructura exacta:
+{{
+  "title": "Título comercial atractivo y claro (ej: Jabón Líquido Concentrado Premium 5 Litros / Sifón Antiguo de Vidrio Tallado...)",
+  "description": "Descripción detallada y vendedora de 2 a 4 líneas destacando beneficios, calidad y presentación.",
+  "sale_price": 10000,
+  "stock": 5,
+  "category": "{category_focus}",
+  "dispatch_time": "Coordinación directa / 24-48 hs"
+}}
+"""
+    try:
+        raw_reply, model_used = execute_gemini_cascade(prompt, settings, is_json=True)
+        match = re.search(r"\{.*\}", raw_reply, re.DOTALL)
+        if match:
+            parsed = json.loads(match.group(0))
+            return {
+                "title": parsed.get("title") or raw_text[:60],
+                "description": parsed.get("description") or raw_text,
+                "sale_price": float(parsed.get("sale_price") or 10000),
+                "stock": int(parsed.get("stock") or 1),
+                "category": parsed.get("category") or category_focus,
+                "dispatch_time": parsed.get("dispatch_time") or "Coordinación directa / 24-48 hs",
+                "model_used": model_used
+            }
+    except Exception as e:
+        logger.warning(f"Fallback en process_associate_product_ai: {e}")
+
+    # Fallback determinístico por regex si la IA no responde o si es formato pre-informado
+    price_match = re.search(r"\$?\s?(\d{1,3}(?:[.,]\d{3})+|\d{3,7})", raw_text)
+    extracted_price = 15000.0
+    if price_match:
+        clean_num = re.sub(r"[.,]", "", price_match.group(1))
+        try:
+            extracted_price = float(clean_num)
+        except Exception:
+            pass
+
+    lines = [l.strip() for l in raw_text.splitlines() if l.strip()]
+    first_line = lines[0] if lines else "Producto de Emprendimiento"
+    title_clean = re.sub(r"(?i)^(producto|nombre|titulo|título)\s*:\s*", "", first_line)[:75]
+
+    return {
+        "title": title_clean,
+        "description": raw_text.strip(),
+        "sale_price": extracted_price,
+        "stock": 1 if "antig" in category_focus.lower() else 5,
+        "category": category_focus,
+        "dispatch_time": "Coordinación directa / 24-48 hs",
+        "model_used": "regex_parser"
+    }
+
 

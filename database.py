@@ -40,10 +40,13 @@ def init_db():
     
     # Migraciones seguras para productos
     for col, col_def in [
-        ("supplier_name", "TEXT DEFAULT 'Dropsheable Mayorista'"),
+        ("supplier_name", "TEXT DEFAULT 'EcoMarvex'"),
         ("shipping_origin", "TEXT DEFAULT 'CABA / GBA'"),
         ("dispatch_time", "TEXT DEFAULT '24-48 hs hábiles'"),
-        ("images_json", "TEXT DEFAULT '[]'")
+        ("images_json", "TEXT DEFAULT '[]'"),
+        ("store_slug", "TEXT DEFAULT 'ecomarvex'"),
+        ("store_name", "TEXT DEFAULT 'EcoMarvex Perfumería'"),
+        ("seller_whatsapp", "TEXT DEFAULT ''")
     ]:
         try:
             c.execute(f"ALTER TABLE products ADD COLUMN {col} {col_def}")
@@ -86,23 +89,93 @@ def init_db():
         except Exception:
             pass
 
-    # Tabla de Asociados de Ventas & Comisiones
+    # Tabla de Emprendimientos / Tiendas Asociadas (Marketplace EcoMarvex)
     c.execute("""
     CREATE TABLE IF NOT EXISTS associates (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
+        owner_name TEXT DEFAULT '',
         phone TEXT NOT NULL,
         code TEXT UNIQUE NOT NULL,
+        category_focus TEXT DEFAULT 'General',
+        description TEXT DEFAULT '',
         commission_type TEXT DEFAULT 'percentage',
-        commission_rate REAL DEFAULT 15.0,
-        fixed_amount REAL DEFAULT 4000.0,
+        commission_rate REAL DEFAULT 7.0,
+        fixed_amount REAL DEFAULT 1500.0,
         payment_info TEXT DEFAULT '',
+        pin_code TEXT DEFAULT '1234',
         notes TEXT DEFAULT '',
         status TEXT DEFAULT 'activo',
         created_at TEXT NOT NULL
     )
     """)
     c.execute("CREATE INDEX IF NOT EXISTS idx_associates_code ON associates(code)")
+
+    # Migraciones seguras para associates
+    for col, col_def in [
+        ("owner_name", "TEXT DEFAULT ''"),
+        ("category_focus", "TEXT DEFAULT 'General'"),
+        ("description", "TEXT DEFAULT ''"),
+        ("pin_code", "TEXT DEFAULT '1234'")
+    ]:
+        try:
+            c.execute(f"ALTER TABLE associates ADD COLUMN {col} {col_def}")
+        except Exception:
+            pass
+
+    # Semilla inicial de Emprendimientos Familiares Asociados si no existen
+    now_seed = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    initial_stores = [
+        (
+            "Campo: Semillas & Huerta",
+            "Tomás (Propio)",
+            "5492323331513",
+            "campo",
+            "🌱 Campo: Semillas & Huerta",
+            "Semillas seleccionadas, huerta agroecológica y verduras frescas directo del campo a tu casa.",
+            "percentage",
+            0.0,
+            0.0,
+            "vida.rucula",
+            "2011",
+            "Emprendimiento propio de semillas y campo"
+        ),
+        (
+            "Antigüedades & Colección",
+            "Mis Viejos",
+            "5492323331513",
+            "antiguedades",
+            "🏛️ Antigüedades & Colección",
+            "Piezas únicas con historia, antigüedades auténticas, sifones antiguos, vajilla y objetos de colección.",
+            "percentage",
+            5.0,
+            1500.0,
+            "A definir",
+            "1234",
+            "Emprendimiento familiar de antigüedades"
+        ),
+        (
+            "Química & Limpieza",
+            "Cuñada",
+            "5492323331513",
+            "quimica",
+            "🧪 Química & Limpieza",
+            "Productos químicos de limpieza concentrados, jabones líquidos, suavizantes y desinfectantes para el hogar.",
+            "percentage",
+            7.0,
+            1000.0,
+            "A definir",
+            "1234",
+            "Emprendimiento familiar de productos químicos y limpieza"
+        )
+    ]
+    for st in initial_stores:
+        c.execute("""
+            INSERT OR IGNORE INTO associates (
+                name, owner_name, phone, code, category_focus, description,
+                commission_type, commission_rate, fixed_amount, payment_info, pin_code, notes, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'activo', ?)
+        """, (*st, now_seed))
 
     # Tabla de Liquidaciones / Pagos de Comisiones a Asociados
     c.execute("""

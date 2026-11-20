@@ -74,7 +74,7 @@
           <i class="fa-solid fa-gear"></i> Datos de Pago & Tienda
         </button>
         <button class="nav-item" onclick="switchTab('associates')">
-          <i class="fa-solid fa-users-line" style="color:#10b981;"></i> Red de Asociados (Comisiones)
+          <i class="fa-solid fa-store" style="color:#10b981;"></i> Emprendimientos Asociados
         </button>
       </nav>
       <div class="sidebar-footer">
@@ -435,46 +435,46 @@
         </div>
       </section>
 
-      <!-- TAB: RED DE ASOCIADOS & COMISIONES -->
+      <!-- TAB: EMPRENDIMIENTOS ASOCIADOS (MARKETPLACE ECOMARVEX) -->
       <section id="tabAssociates" class="tab-pane">
-        <!-- Banner Superior del Programa -->
-        <div style="background: linear-gradient(135deg, #064e3b 0%, #047857 100%); color:white; border-radius:14px; padding:24px; margin-bottom:24px; box-shadow:0 4px 15px rgba(4,120,87,0.15);">
+        <!-- Banner Superior del Marketplace -->
+        <div style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color:white; border-radius:14px; padding:24px; margin-bottom:24px; box-shadow:0 4px 15px rgba(15,23,42,0.18);">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;">
-            <div style="max-width:700px;">
-              <span style="background:rgba(255,255,255,0.2); padding:4px 10px; border-radius:20px; font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">
-                <i class="fa-solid fa-users-viewfinder"></i> Red de Ventas por Comisión
+            <div style="max-width:720px;">
+              <span style="background:rgba(56,189,248,0.2); color:#7dd3fc; padding:4px 10px; border-radius:20px; font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">
+                <i class="fa-solid fa-store"></i> Marketplace de Emprendimientos Propios
               </span>
-              <h2 style="margin:8px 0 6px 0; font-size:1.6rem; font-weight:800; color:white;">Programa de Asociados & Revendedores</h2>
+              <h2 style="margin:8px 0 6px 0; font-size:1.6rem; font-weight:800; color:white;">Comunidad de Emprendimientos & Tiendas Asociadas</h2>
               <p style="margin:0; font-size:0.92rem; opacity:0.95; line-height:1.5;">
-                Sumá personas que vendan desde su celular recomendando nuestros perfumes y productos propios. Cada asociado recibe su enlace personal (<code>ecomarvex.com/?ref=nombre</code>), difunde fotos por WhatsApp o Instagram y gana comisión directa por cada venta concretada. Vos despachás y cobrás seguro, ellos cobran su comisión.
+                Asociá pequeños emprendimientos con productos propios (Antigüedades de tus viejos, tu línea de Semillas & Campo, las Químicas de tu cuñada, etc.). Cada uno recibe su propia dirección web (<code>ecomarvex.com/?tienda=nombre</code>) para compartir y sumar tráfico entre todos, publica fácil mandando foto y formato por WhatsApp a nuestra IA, y deja una comisión justa y no abusiva (5% a 7%) solo cuando vende.
               </p>
             </div>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-              <button class="btn-primary" onclick="openAssociateModal()" style="background:#ffffff; color:#065f46; font-weight:800; box-shadow:0 3px 8px rgba(0,0,0,0.15);">
-                <i class="fa-solid fa-user-plus"></i> + Nuevo Asociado
+              <button class="btn-primary" onclick="openAssociateModal()" style="background:#10b981; color:#ffffff; font-weight:800; box-shadow:0 3px 8px rgba(0,0,0,0.15);">
+                <i class="fa-solid fa-store"></i> + Asociar Nuevo Emprendimiento
               </button>
-              <button class="btn-primary" onclick="document.getElementById('promoKitSection').scrollIntoView({behavior:'smooth'})" style="background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.4); backdrop-filter:blur(6px);">
-                <i class="fa-solid fa-bullhorn"></i> Kit de Convocatoria
+              <button class="btn-primary" onclick="document.getElementById('aiWhatsappPublishCard').scrollIntoView({behavior:'smooth'})" style="background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.4); backdrop-filter:blur(6px);">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Subir Producto con IA
               </button>
             </div>
           </div>
         </div>
 
-        <!-- Tarjetas de Métricas del Programa -->
+        <!-- Tarjetas de Métricas del Marketplace -->
         <div class="stats-grid" style="margin-bottom:24px;">
           <div class="stat-card">
-            <div class="stat-icon" style="background:#ecfdf5; color:#059669;"><i class="fa-solid fa-users"></i></div>
+            <div class="stat-icon" style="background:#eff6ff; color:#2563eb;"><i class="fa-solid fa-store"></i></div>
             <div class="stat-data">
-              <span class="stat-label">Asociados Activos</span>
+              <span class="stat-label">Tiendas Asociadas</span>
               <span class="stat-value" id="assocCount">0</span>
-              <small class="stat-sub">Vendedores registrados</small>
+              <small class="stat-sub">Emprendimientos activos</small>
             </div>
           </div>
 
           <div class="stat-card">
-            <div class="stat-icon" style="background:#eff6ff; color:#2563eb;"><i class="fa-solid fa-bag-shopping"></i></div>
+            <div class="stat-icon" style="background:#ecfdf5; color:#059669;"><i class="fa-solid fa-boxes-stacked"></i></div>
             <div class="stat-data">
-              <span class="stat-label">Ventas por Recomendación</span>
+              <span class="stat-label">Ventas de Emprendimientos</span>
               <span class="stat-value" id="assocTotalSales">$0</span>
               <small class="stat-sub" id="assocTotalOrdersCount">0 pedidos confirmados</small>
             </div>
@@ -483,112 +483,152 @@
           <div class="stat-card">
             <div class="stat-icon" style="background:#fef3c7; color:#d97706;"><i class="fa-solid fa-hand-holding-dollar"></i></div>
             <div class="stat-data">
-              <span class="stat-label">Comisiones Generadas</span>
+              <span class="stat-label">Ganancia Plataforma (5-7%)</span>
               <span class="stat-value" id="assocTotalEarned">$0</span>
-              <small class="stat-sub">Comisión total calculada</small>
+              <small class="stat-sub">Comisión justa para EcoMarvex</small>
             </div>
           </div>
 
           <div class="stat-card">
-            <div class="stat-icon" style="background:#fee2e2; color:#dc2626;"><i class="fa-solid fa-clock-rotate-left"></i></div>
+            <div class="stat-icon" style="background:#fee2e2; color:#dc2626;"><i class="fa-solid fa-scale-balanced"></i></div>
             <div class="stat-data">
-              <span class="stat-label">Saldo a Liquidar</span>
+              <span class="stat-label">Comisión a Cobrar / Liquidar</span>
               <span class="stat-value" id="assocPendingPayout" style="color:#dc2626;">$0</span>
-              <small class="stat-sub">Pendiente de transferencia</small>
+              <small class="stat-sub">Pendiente de liquidación</small>
             </div>
           </div>
         </div>
 
-        <!-- Kit de Convocatoria Rápida para Reclutar Vendedores -->
+        <!-- CARGADOR RÁPIDO IA DESDE WHATSAPP (IMAGEN + FORMATO PRE-INFORMADO) -->
+        <div id="aiWhatsappPublishCard" class="card" style="margin-bottom:24px; border:2px solid #38bdf8; background:#f0f9ff;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:8px;">
+            <div>
+              <h3 style="color:#0369a1; margin:0;"><i class="fa-solid fa-wand-magic-sparkles"></i> Publicador Rápido con IA desde WhatsApp (Foto + Formato Pre-informado)</h3>
+              <p class="card-hint" style="margin:4px 0 0 0;">Cuando tu viejo, tu cuñada o cualquier emprendedor asociado mande una foto y los datos por WhatsApp, cargalo acá y la IA arma el aviso y lo publica directo en su propia tienda web.</p>
+            </div>
+            <span class="status-pill" style="background:#0284c7; color:white; font-weight:700;"><i class="fa-solid fa-robot"></i> IA Catalogadora Activa</span>
+          </div>
+
+          <form onsubmit="adminPublishAssociateProductAi(event)" style="background:white; padding:16px; border-radius:10px; border:1px solid #bae6fd;">
+            <div class="form-row">
+              <div class="form-group">
+                <label style="font-weight:700; color:#1e293b;">1. ¿De qué Emprendimiento es el producto? *</label>
+                <select id="adminAiStoreSelect" required style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-weight:700;">
+                  <option value="campo">🌱 Campo: Semillas & Huerta (Tomás)</option>
+                  <option value="antiguedades">🏛️ Antigüedades & Colección (Mis Viejos)</option>
+                  <option value="quimica">🧪 Química & Limpieza (Cuñada)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label style="font-weight:700; color:#1e293b;">2. Subir la Foto que mandó por WhatsApp *</label>
+                <input type="file" id="adminAiPhotoFile" accept="image/*" onchange="handleAdminAiPhotoUpload(event)" style="width:100%; padding:7px; border:1px dashed #0284c7; border-radius:8px;">
+                <input type="hidden" id="adminAiPhotoUrl" value="">
+                <small id="adminAiPhotoFeedback" style="color:#64748b; display:block; margin-top:3px;">Elegí la imagen recibida por WhatsApp.</small>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label style="font-weight:700; color:#1e293b;">3. Pegá el mensaje o Formato Pre-informado que te mandó por WhatsApp *</label>
+              <textarea id="adminAiRawText" rows="2" required placeholder="Ej: Hola Tomi! Subime: Jabón líquido concentrado tipo Skip x 5 litros | Precio: $7500 | Stock: 12 bidones | Rinde un montón y deja aroma duradero..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px;"></textarea>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:10px;">
+              <small style="color:#0369a1; font-weight:600;"><i class="fa-solid fa-lightbulb"></i> También el emprendedor puede subirlo directo desde su celular tocando "Publicar mi Producto con IA" en ecomarvex.com</small>
+              <button type="submit" id="adminAiPublishBtn" class="btn-primary" style="background:#0284c7;">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Procesar con IA y Publicar en su Tienda
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Formato Pre-informado y Esquema de Cobro Justo (Para enviar a los emprendedores) -->
         <div id="promoKitSection" class="card" style="margin-bottom:24px; border-left:4px solid #10b981;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
             <div>
-              <h3 style="color:#065f46; margin:0;"><i class="fa-solid fa-bullhorn"></i> Kit de Difusión & Convocatoria de Asociados</h3>
-              <p class="card-hint">Copiá estos mensajes con 1 clic para enviar por WhatsApp a amigos, grupos o publicar en estados e historias.</p>
+              <h3 style="color:#065f46; margin:0;"><i class="fa-solid fa-comments-dollar"></i> Formato Pre-informado para WhatsApp & Esquema de Cobro Justo</h3>
+              <p class="card-hint">Copiá estas plantillas para enviarles a tus viejos, tu cuñada o nuevos emprendedores asociados cómo mandar sus productos a la IA y cómo funciona el cobro sin abusos.</p>
             </div>
-            <span class="status-pill" style="background:#d1fae5; color:#065f46; font-weight:700;"><i class="fa-solid fa-bolt"></i> Listo para Copiar</span>
+            <span class="status-pill" style="background:#d1fae5; color:#065f46; font-weight:700;"><i class="fa-solid fa-check-double"></i> Sin vueltas como Mercado Libre</span>
           </div>
 
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">
-            <!-- Opción 1: WhatsApp Directo -->
+            <!-- Opción 1: Formato Pre-informado para mandar productos por WhatsApp -->
             <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
               <div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                  <strong style="color:#1e293b; font-size:0.92rem;"><i class="fa-brands fa-whatsapp" style="color:#22c55e;"></i> Mensaje Directo para WhatsApp</strong>
-                  <span style="font-size:0.75rem; background:#e2e8f0; color:#475569; padding:2px 6px; border-radius:4px;">Amigos / Conocidos</span>
+                  <strong style="color:#1e293b; font-size:0.92rem;"><i class="fa-brands fa-whatsapp" style="color:#22c55e;"></i> 1. Formato Pre-informado de Carga</strong>
+                  <span style="font-size:0.75rem; background:#dcfce7; color:#166534; padding:2px 6px; border-radius:4px; font-weight:700;">Para mandar al Emprendedor</span>
                 </div>
-                <div id="copyKitDirect" style="font-size:0.85rem; color:#334155; line-height:1.5; white-space:pre-wrap; background:white; padding:12px; border-radius:6px; border:1px solid #cbd5e1; max-height:160px; overflow-y:auto;">👋 ¡Hola! Te cuento algo rápido: abrimos en EcoMarvex un programa de asociados para vender fragancias desde el celular y ganar comisión directa por cada pedido. 📲✨
+                <div id="copyKitDirect" style="font-size:0.85rem; color:#334155; line-height:1.5; white-space:pre-wrap; background:white; padding:12px; border-radius:6px; border:1px solid #cbd5e1; max-height:175px; overflow-y:auto;">📲 *FORMATO PARA SUBIR TUS PRODUCTOS A TU TIENDA EN ECOMARVEX*
 
-No tenés que poner ni un peso ni comprar stock. Tenemos más de 90 perfumes en catálogo con fotos listas. Vos compartís el catálogo o tu link, y por cada perfume vendido te llevás tu comisión en mano o por transferencia (aprox $4.000 por perfume). 💸
+Para que nuestra IA publique tus productos en tu propia vidriera web, tenés dos opciones súper fáciles desde el celu:
 
-¿Te interesa que te pase el catálogo digital y tu link para probar?</div>
+*Opción A (Directo en la web con IA):*
+Entrás a *https://ecomarvex.com*, tocás el botón *"Publicar mi Producto con IA"*, elegís tu tienda, subís la foto y listo.
+
+*Opción B (Por WhatsApp con este formato):*
+Mandame la *FOTO* del producto acompañada de estos 4 renglones:
+• *Tienda:* (ej: Química / Antigüedades / Semillas)
+• *Producto:* (Nombre y tamaño/medida)
+• *Precio:* $...
+• *Detalle y Stock:* (Cuántos tenés y qué destacar)</div>
               </div>
               <button class="btn-sm-action" onclick="copyKitText('copyKitDirect', this)" style="margin-top:12px; align-self:flex-start; background:#10b981; color:white;">
-                <i class="fa-solid fa-copy"></i> Copiar Mensaje
+                <i class="fa-solid fa-copy"></i> Copiar Formato para WhatsApp
               </button>
             </div>
 
-            <!-- Opción 2: Historias / Estados -->
+            <!-- Opción 2: Modelo de Cobro Justo y No Abusivo -->
             <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
               <div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                  <strong style="color:#1e293b; font-size:0.92rem;"><i class="fa-brands fa-instagram" style="color:#e1306c;"></i> Estados & Historias</strong>
-                  <span style="font-size:0.75rem; background:#e2e8f0; color:#475569; padding:2px 6px; border-radius:4px;">Redes Sociales</span>
+                  <strong style="color:#1e293b; font-size:0.92rem;"><i class="fa-solid fa-scale-balanced" style="color:#0284c7;"></i> 2. Diseño de Cobro Justo (Anti-Abuso)</strong>
+                  <span style="font-size:0.75rem; background:#e0f2fe; color:#0369a1; padding:2px 6px; border-radius:4px; font-weight:700;">5% a 7% vs. 28% de ML</span>
                 </div>
-                <div id="copyKitSocial" style="font-size:0.85rem; color:#334155; line-height:1.5; white-space:pre-wrap; background:white; padding:12px; border-radius:6px; border:1px solid #cbd5e1; max-height:160px; overflow-y:auto;">🚨 ¿Buscás generar un ingreso extra desde tu celular? 📲
+                <div id="copyKitSocial" style="font-size:0.85rem; color:#334155; line-height:1.5; white-space:pre-wrap; background:white; padding:12px; border-radius:6px; border:1px solid #cbd5e1; max-height:175px; overflow-y:auto;">🤝 *¿CÓMO FUNCIONA NUESTRO SISTEMA DE COBRO SOLIDARIO EN ECOMARVEX?*
 
-Sumate a la red de asociados de EcoMarvex: vendé fragancias de primera línea y ganá comisión directa por cada pedido. 💸
+A diferencia de Mercado Libre (que te saca entre 20% y 30% + cargos fijos y te retiene la plata semanas), en EcoMarvex nos ayudamos entre emprendimientos a sumar tráfico:
 
-✅ Sin inversión previa ni comprar stock
-✅ Catálogo digital completo con fotos listo para compartir
-✅ Cobrás tu comisión en el acto por transferencia bancaria o Mercado Pago
-
-Escribime al privado y te cuento cómo empezar hoy mismo! 💬</div>
+1. *Tener tu propia web y publicar con IA:* *$0 (100% Gratis)*. No hay abono mensual fijo.
+2. *Tu propio Link:* Tenés tu dirección propia (ej: *ecomarvex.com/?tienda=tu-marca*) para poner en tu WhatsApp e Instagram.
+3. *Comisión mínima solo si vendés:* Solo dejás un *5% a 7%* (o un pequeño aporte fijo de $1.000-$1.500 en piezas grandes) únicamente cuando concretás una venta real. El *93% a 95%* es ganancia limpia tuya.</div>
               </div>
-              <button class="btn-sm-action" onclick="copyKitText('copyKitSocial', this)" style="margin-top:12px; align-self:flex-start; background:#e1306c; color:white;">
-                <i class="fa-solid fa-copy"></i> Copiar Mensaje
+              <button class="btn-sm-action" onclick="copyKitText('copyKitSocial', this)" style="margin-top:12px; align-self:flex-start; background:#0284c7; color:white;">
+                <i class="fa-solid fa-copy"></i> Copiar Propuesta de Cobro
               </button>
             </div>
 
-            <!-- Opción 3: Bienvenida para el Asociado -->
+            <!-- Opción 3: Invitación para sumar nuevos emprendimientos -->
             <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
               <div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                  <strong style="color:#1e293b; font-size:0.92rem;"><i class="fa-solid fa-award" style="color:#f59e0b;"></i> Bienvenida para el Asociado</strong>
-                  <span style="font-size:0.75rem; background:#e2e8f0; color:#475569; padding:2px 6px; border-radius:4px;">Al Darlo de Alta</span>
+                  <strong style="color:#1e293b; font-size:0.92rem;"><i class="fa-solid fa-store" style="color:#f59e0b;"></i> 3. Invitación a Otros Emprendedores</strong>
+                  <span style="font-size:0.75rem; background:#fef3c7; color:#92400e; padding:2px 6px; border-radius:4px; font-weight:700;">Sumar Tráfico</span>
                 </div>
-                <div id="copyKitWelcome" style="font-size:0.85rem; color:#334155; line-height:1.5; white-space:pre-wrap; background:white; padding:12px; border-radius:6px; border:1px solid #cbd5e1; max-height:160px; overflow-y:auto;">¡Bienvenido/a al equipo de asociados de EcoMarvex! 🎉
+                <div id="copyKitWelcome" style="font-size:0.85rem; color:#334155; line-height:1.5; white-space:pre-wrap; background:white; padding:12px; border-radius:6px; border:1px solid #cbd5e1; max-height:175px; overflow-y:auto;">👋 ¡Hola! En *EcoMarvex (ecomarvex.com)* armamos un espacio para asociar pequeños emprendimientos con productos propios (ya estamos sumando perfumería, semillas y campo, antigüedades y química).
 
-Tu código personal de recomendación es: *[CODIGO]*
-Tu link directo de la tienda para pasarle a tus conocidos es:
-👉 *https://ecomarvex.com/?ref=[CODIGO]*
+La idea es que cada uno tenga su *propia vidriera web con su link* para compartir en redes y que entre todos nos demos tráfico sin las vueltas ni las comisiones abusivas de Mercado Libre.
 
-📌 ¿Cómo funciona?
-1. Cada vez que alguien entra a tu link o nos contacta diciendo tu código, la venta queda asignada a vos.
-2. Ganás el 15% de comisión (aprox $3.700 a $4.000 por cada perfume).
-3. Nosotros nos encargamos de preparar el pedido y despacharlo.
-4. Te transferimos tus comisiones a tu Alias/CBU.
-
-¡A vender y a sumar ingresos! 💪</div>
+Subís tus productos directo mandando foto y precio por WhatsApp a nuestra IA, publicar es gratis y solo dejás una comisión mínima (5% a 7%) si vendés. ¿Te gustaría que te habilitemos tu sección?</div>
               </div>
               <button class="btn-sm-action" onclick="copyKitText('copyKitWelcome', this)" style="margin-top:12px; align-self:flex-start; background:#f59e0b; color:white;">
-                <i class="fa-solid fa-copy"></i> Copiar Mensaje
+                <i class="fa-solid fa-copy"></i> Copiar Invitación
               </button>
             </div>
           </div>
         </div>
 
-        <!-- Tabla de Gestión de Asociados Registrados -->
+        <!-- Tabla de Emprendimientos Asociados Registrados -->
         <div class="card" style="margin-bottom:24px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
             <div>
-              <h3 style="color:#1e293b; margin:0;"><i class="fa-solid fa-id-card-clip"></i> Listado de Asociados & Comisiones</h3>
-              <p class="card-hint">Monitoreá las ventas de cada persona, su link personal y saldos a liquidar.</p>
+              <h3 style="color:#1e293b; margin:0;"><i class="fa-solid fa-shop"></i> Emprendimientos & Tiendas Activas en tu Web</h3>
+              <p class="card-hint">Cada emprendimiento tiene su propio link de tienda, sus propios productos y su esquema de comisión justa.</p>
             </div>
             <div style="display:flex; gap:10px;">
-              <input type="text" id="assocSearchInput" placeholder="Buscar por nombre o código..." oninput="filterAssociatesTable()" style="padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.88rem;">
+              <input type="text" id="assocSearchInput" placeholder="Buscar emprendimiento o rubro..." oninput="filterAssociatesTable()" style="padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.88rem;">
               <button class="btn-primary" onclick="openAssociateModal()" style="background:#10b981;">
-                <i class="fa-solid fa-plus"></i> Registrar Asociado
+                <i class="fa-solid fa-plus"></i> Nuevo Emprendimiento
               </button>
             </div>
           </div>
@@ -597,19 +637,19 @@ Tu link directo de la tienda para pasarle a tus conocidos es:
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Asociado / Contacto</th>
-                  <th>Código & Enlace Personal</th>
-                  <th>Comisión</th>
-                  <th>Datos de Cobro</th>
-                  <th>Ventas Concretadas</th>
-                  <th>Ganancia Total</th>
-                  <th>Saldo Pendiente</th>
-                  <th>Estado</th>
+                  <th>Emprendimiento & Titular</th>
+                  <th>Link de su Propia Web</th>
+                  <th>Productos</th>
+                  <th>Acuerdo / Comisión</th>
+                  <th>Alias / CBU del Emprendedor</th>
+                  <th>Ventas del Rubro</th>
+                  <th>Ganancia EcoMarvex</th>
+                  <th>A Liquidar</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
               <tbody id="associatesTableBody">
-                <tr><td colspan="9" style="text-align:center; padding:30px; color:#64748b;">Cargando asociados...</td></tr>
+                <tr><td colspan="9" style="text-align:center; padding:30px; color:#64748b;">Cargando emprendimientos asociados...</td></tr>
               </tbody>
             </table>
           </div>
@@ -744,6 +784,7 @@ Tu link directo de la tienda para pasarle a tus conocidos es:
               <option value="🌱 Campo: Semillas & Huerta">
               <option value="🥕 Campo: Verduras & Orgánicos">
               <option value="🏛️ Antigüedades & Colección">
+              <option value="🧪 Química & Limpieza">
               <option value="📻 Objetos Vintage & Retro">
             </datalist>
           </div>
@@ -884,11 +925,11 @@ Tu link directo de la tienda para pasarle a tus conocidos es:
     </div>
   </div>
 
-  <!-- Modal Nuevo / Editar Asociado -->
+  <!-- Modal Nuevo / Editar Emprendimiento Asociado -->
   <div id="associateModal" class="modal-overlay">
-    <div class="modal-content" style="max-width: 560px;">
+    <div class="modal-content" style="max-width: 580px;">
       <div class="modal-header">
-        <h3 id="assocModalTitle" style="color:#065f46; margin:0;"><i class="fa-solid fa-user-plus"></i> Registrar Nuevo Asociado</h3>
+        <h3 id="assocModalTitle" style="color:#065f46; margin:0;"><i class="fa-solid fa-store"></i> Asociar Nuevo Emprendimiento / Tienda</h3>
         <button class="close-modal-btn" onclick="closeAssociateModal()"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
@@ -897,51 +938,68 @@ Tu link directo de la tienda para pasarle a tus conocidos es:
 
         <div class="form-row">
           <div class="form-group">
-            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Nombre y Apellido *</label>
-            <input type="text" id="assocName" required placeholder="Ej: María Gómez" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;" oninput="autoGenerateAssocCode()">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Nombre del Emprendimiento / Tienda *</label>
+            <input type="text" id="assocName" required placeholder="Ej: Química & Limpieza / Antigüedades..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;" oninput="autoGenerateAssocCode()">
           </div>
           <div class="form-group">
-            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Teléfono WhatsApp *</label>
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Titular / Responsable *</label>
+            <input type="text" id="assocOwnerName" required placeholder="Ej: Cuñada / Mis Viejos / Tomás..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Rubro / Categoría en la Web *</label>
+            <input type="text" id="assocCategoryFocus" list="categoriesSuggestions" required placeholder="Ej: 🧪 Química & Limpieza" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+          </div>
+          <div class="form-group">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">WhatsApp del Emprendedor *</label>
             <input type="text" id="assocPhone" required placeholder="Ej: 1155667788" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
           </div>
         </div>
 
         <div class="form-group">
-          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Código de Referido / Enlace *</label>
+          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Dirección de su Propia Web dentro de EcoMarvex *</label>
           <div style="display:flex; align-items:center; gap:8px;">
-            <span style="background:#f1f5f9; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.88rem; color:#475569; font-weight:600;">ecomarvex.com/?ref=</span>
-            <input type="text" id="assocCode" required placeholder="maria" style="flex:1; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem; font-weight:700; color:#065f46;">
+            <span style="background:#f1f5f9; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.88rem; color:#475569; font-weight:600;">ecomarvex.com/?tienda=</span>
+            <input type="text" id="assocCode" required placeholder="quimica" style="flex:1; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem; font-weight:700; color:#065f46;">
           </div>
-          <small style="color:#64748b; margin-top:4px; display:block;">Este código identificará todas las compras que sus contactos hagan en la tienda.</small>
+          <small style="color:#64748b; margin-top:4px; display:block;">El emprendedor podrá compartir este link en sus redes para llevar tráfico directo a sus productos y a toda la web.</small>
+        </div>
+
+        <div class="form-group">
+          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Presentación breve de su Tienda</label>
+          <input type="text" id="assocDescription" placeholder="Ej: Productos químicos de limpieza concentrados para el hogar..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
         </div>
 
         <div class="form-row">
           <div class="form-group">
-            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Tipo de Comisión</label>
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Esquema de Cobro EcoMarvex</label>
             <select id="assocCommType" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;" onchange="onAssocCommTypeChange()">
-              <option value="percentage">Porcentaje sobre Venta (%)</option>
-              <option value="fixed">Monto Fijo por Unidad ($)</option>
+              <option value="percentage">Comisión Baja por Venta (%)</option>
+              <option value="fixed">Aporte Fijo por Pedido ($)</option>
             </select>
           </div>
           <div class="form-group">
-            <label id="assocCommValLabel" style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Comisión (%)</label>
-            <input type="number" id="assocCommValue" value="15" step="0.5" required style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+            <label id="assocCommValLabel" style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Comisión Plataforma (%)</label>
+            <input type="number" id="assocCommValue" value="7" step="0.5" min="0" required style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
           </div>
         </div>
 
-        <div class="form-group">
-          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Datos de Cobro (Alias / CBU para transferirle)</label>
-          <input type="text" id="assocPaymentInfo" placeholder="Ej: maria.mp / 00000031000..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
-        </div>
-
-        <div class="form-group">
-          <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Notas Internas (Opcional)</label>
-          <input type="text" id="assocNotes" placeholder="Ej: Amiga de la facu / contacto de Instagram..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+        <div class="form-row">
+          <div class="form-group">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Alias / CBU del Emprendedor</label>
+            <input type="text" id="assocPaymentInfo" placeholder="Ej: quimica.mp" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+          </div>
+          <div class="form-group">
+            <label style="font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">Notas Internas</label>
+            <input type="text" id="assocNotes" placeholder="Ej: Emprendimiento familiar..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+          </div>
         </div>
 
         <div class="modal-footer" style="padding-top:14px;">
           <button type="button" class="btn-secondary" onclick="closeAssociateModal()">Cancelar</button>
-          <button type="submit" class="btn-primary" style="background:#10b981;"><i class="fa-solid fa-floppy-disk"></i> Guardar Asociado</button>
+          <button type="submit" class="btn-primary" style="background:#10b981;"><i class="fa-solid fa-floppy-disk"></i> Guardar Emprendimiento</button>
         </div>
       </form>
     </div>
