@@ -174,15 +174,20 @@
           {% endif %}
           <span class="badge-cat">{{ p.category }}</span>
           {% if '7 a 15' in (p.dispatch_time or '') or 'Rosario' in (p.shipping_origin or '') or p.stock == 0 %}
-            <span class="badge-featured" style="background:#f59e0b; color:#fff;">⏳ A Pedido (7 a 15 días)</span>
-          {% elif p.featured %}
-            <span class="badge-featured">⭐ Destacado</span>
+            <span class="badge-featured" style="background:#d97706; color:#fff; top:auto; bottom:10px; right:10px;">⏳ A Pedido (7 a 15 días)</span>
           {% endif %}
           <span class="quick-view-badge">
             <i class="fa-solid fa-eye"></i> Ver Detalles
           </span>
         </div>
         <div class="card-body">
+          {% if p.featured %}
+            <div style="margin-bottom: 4px;">
+              <span style="display:inline-flex; align-items:center; gap:4px; background:#ede9fe; color:#6d28d9; border:1px solid #ddd6fe; font-size:0.72rem; font-weight:800; padding:2px 8px; border-radius:6px; text-transform:uppercase; letter-spacing:0.3px;">
+                <i class="fa-solid fa-crown"></i> Fragancia Destacada
+              </span>
+            </div>
+          {% endif %}
           <h3 class="card-title">{{ p.title }}</h3>
           <p class="card-desc">{{ p.description }}</p>
           <div class="product-logistics-tag">
