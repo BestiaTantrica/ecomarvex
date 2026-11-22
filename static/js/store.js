@@ -712,25 +712,24 @@ async function openProductModal(productId) {
     mainImg.src = images.length > 0 ? images[0] : (p.image_url || '');
     mainImg.alt = p.title;
   }
-  if (catBadge) catBadge.innerText = p.category || 'General';
+  // Textos y Logística
+  const isOnDemand = (p.stock === 0) || (p.dispatch_time && p.dispatch_time.includes('7 a 15')) || (p.shipping_origin && p.shipping_origin.includes('Rosario'));
 
-  // Renderizar Miniaturas si hay más de 1 imagen
-  if (thumbsBar) {
-    if (images.length > 1) {
-      thumbsBar.style.display = 'flex';
-      thumbsBar.innerHTML = images.map((imgUrl, idx) => `
-        <div class="thumb-item ${idx === 0 ? 'active' : ''}" onclick="setModalMainImage('${imgUrl.replace(/'/g, "\\'")}', this)">
-          <img src="${imgUrl}" alt="Vista ${idx + 1}" loading="lazy">
-        </div>
-      `).join('');
+  if (catBadge) {
+    if (isOnDemand && p.category && (p.category.includes('Inmediato') || p.category.includes('En Mano'))) {
+      if (p.title.includes('Femme') || p.title.includes('Mujer')) {
+        catBadge.innerText = '🌸 Perfumes Mujer (A Pedido)';
+      } else if (p.title.includes('Homme') || p.title.includes('Hombre')) {
+        catBadge.innerText = '👑 Perfumes Hombre (A Pedido)';
+      } else {
+        catBadge.innerText = '⏳ Por Encargo (Rosario)';
+      }
     } else {
-      thumbsBar.style.display = 'none';
-      thumbsBar.innerHTML = '';
+      catBadge.innerText = p.category || 'General';
     }
   }
 
-  // Textos y Logística
-  const isOnDemand = (p.stock === 0) || (p.dispatch_time && p.dispatch_time.includes('7 a 15')) || (p.shipping_origin && p.shipping_origin.includes('Rosario'));
+  // Renderizar Miniaturas si hay más de 1 imagen
   if (originTag) originTag.innerHTML = `<i class="fa-solid fa-location-dot"></i> ${isOnDemand ? 'Despacho desde Rosario (Por Encargo)' : (p.shipping_origin || 'Buenos Aires (Stock Inmediato)')}`;
   if (dispatchTag) dispatchTag.innerHTML = `<i class="fa-solid fa-clock"></i> ${isOnDemand ? 'A Pedido (7 a 15 días)' : (p.dispatch_time || 'Despacho en 24 hs')}`;
   if (titleEl) titleEl.innerText = p.title;

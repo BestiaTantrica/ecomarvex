@@ -165,14 +165,24 @@
   <main class="container catalog-section">
     <div id="productsGrid" class="products-grid">
       {% for p in products %}
-      <div class="product-card" data-category="{{ p.category }}" data-store="{{ p.store_slug or 'ecomarvex' }}" data-title="{{ p.title|lower }}" onclick="openProductModal({{ p.id }})">
+      <div class="product-card" data-category="{% if p.stock == 0 and ('Inmediato' in p.category or 'En Mano' in p.category) %}{% if 'Femme' in p.title or 'Mujer' in p.title %}🌸 Perfumes Mujer (A Pedido){% else %}👑 Perfumes Hombre (A Pedido){% endif %}{% else %}{{ p.category }}{% endif %}" data-store="{{ p.store_slug or 'ecomarvex' }}" data-title="{{ p.title|lower }}" onclick="openProductModal({{ p.id }})">
         <div class="card-img-wrap">
           {% if p.image_url %}
             <img src="{{ p.image_url }}" alt="{{ p.title }}" loading="lazy">
           {% else %}
             <div class="img-placeholder"><i class="fa-solid fa-image"></i></div>
           {% endif %}
-          <span class="badge-cat">{{ p.category }}</span>
+          {% if p.stock == 0 and ('Inmediato' in p.category or 'En Mano' in p.category) %}
+            {% if 'Femme' in p.title or 'Mujer' in p.title %}
+              <span class="badge-cat">🌸 Perfumes Mujer (A Pedido)</span>
+            {% elif 'Homme' in p.title or 'Hombre' in p.title %}
+              <span class="badge-cat">👑 Perfumes Hombre (A Pedido)</span>
+            {% else %}
+              <span class="badge-cat">⏳ Por Encargo (Rosario)</span>
+            {% endif %}
+          {% else %}
+            <span class="badge-cat">{{ p.category }}</span>
+          {% endif %}
           {% if '7 a 15' in (p.dispatch_time or '') or 'Rosario' in (p.shipping_origin or '') or p.stock == 0 %}
             <span class="badge-featured" style="background:#d97706; color:#fff; top:auto; bottom:10px; right:10px;">⏳ A Pedido (7 a 15 días)</span>
           {% endif %}
