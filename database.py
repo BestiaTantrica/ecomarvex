@@ -29,7 +29,7 @@ def init_db():
         stock INTEGER DEFAULT 10,
         supplier_sku TEXT,
         supplier_url TEXT,
-        supplier_name TEXT DEFAULT 'Dropsheable Mayorista',
+        supplier_name TEXT DEFAULT 'EcoMarvex',
         shipping_origin TEXT DEFAULT 'CABA / GBA',
         dispatch_time TEXT DEFAULT '24-48 hs hábiles',
         featured INTEGER DEFAULT 0,
@@ -220,9 +220,6 @@ def init_db():
         "associate_default_fixed_commission": "4000",
         "gemini_api_key": os.getenv("GEMINI_API_KEY", ""),
         "gemini_api_key_backup": "",
-        "dropsheable_api_token": "",
-        "dropsheable_api_key": "",
-        "dropsheable_api_secret": "",
         "whatsapp_auto_reply": "1",
         "whatsapp_ignored_numbers": ""
     }

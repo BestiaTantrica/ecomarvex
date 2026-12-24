@@ -585,58 +585,27 @@ Devuelve únicamente el texto del mensaje listo para enviar al cliente.
 
     return {"reply": cleaned, "ignored": False, "model_used": model_used}
 
-# Directorio verificado de Proveedores Reales activos en Dropsheable Argentina
-DROPSHEABLE_REAL_SUPPLIERS = """
-Directorio de Proveedores Reales activos en Dropsheable (dropsheable.com.ar):
-1. TecnoWholesale Argentina (CABA) - Especialidad: Auriculares TWS, Smartwatches, cargadores, accesorios celulares y gadgets. Despacho: 24hs.
-2. Por Algo Paso (Ramos Mejía, GBA Oeste) - Especialidad: Lámparas de diseño, humidificadores, bazar y productos virales de TikTok/Instagram. Despacho: 24-48hs.
-3. SUCHIN Autopartes (CABA / GBA) - Especialidad: Soportes de celular magnéticos para auto, infladores portátiles, accesorios vehiculares. Despacho: 24hs.
-4. Sina Artículos del Hogar (CABA / GBA) - Especialidad: Pequeños electrodomésticos (freidoras sin aceite, pavas eléctricas, licuadoras), cocina. Despacho: 24-48hs.
-5. MayoristaNet (CABA) - Especialidad: Electrónica de consumo masivo, parlantes Bluetooth, aros de luz, micrófonos. Despacho: 24hs.
-6. Lumina (Ituzaingó, GBA Oeste) - Especialidad: Belleza, cuidado personal, cepillos secadores iónicos, perfiladoras. Despacho: 24-48hs.
-7. Proveedora Insumos Médicos & Fit (CABA) - Especialidad: Masajeadores de percusión, tensiómetros, bienestar y fitness. Despacho: 24hs.
-"""
-
 def ask_dropshipping_advisor(question: str, settings: Dict[str, Any]) -> Dict[str, Any]:
-    """Provides direct, actionable advice on real Dropsheable suppliers, products, and operational steps."""
+    """Provides direct, actionable commercial and marketing advice for EcoMarvex."""
     prompt = f"""
-Eres el asesor operativo y comercial de la tienda EcoMarvex (ecomarvex.com) con base en Argentina.
-Conocimiento de proveedores reales en Dropsheable:
-{DROPSHEABLE_REAL_SUPPLIERS}
+Eres el asesor comercial y de marketing de EcoMarvex (ecomarvex.com) en Argentina:
+- Tienda principal de perfumería (Identity Fragancias 50ml EDP, stock propio y a pedido) + marketplace de emprendimientos asociados.
+- Medios de pago: Mercado Pago y Transferencia Bancaria (10% OFF extra).
+- Logística: Andreani, Correo Argentino o retiro/juntada en mano sin cargo (envío gratis llevando 3 perfumes o desde $70.000).
 
-Consulta del dueño de la tienda:
+Consulta del equipo de la tienda:
 "{question}"
 
 REGLAS ESTRICTAS DE RESPUESTA:
-1. NADA DE TEXTO GENÉRICO NI INTRODUCCIONES LARGAS. Ve directamente al grano.
-2. Si pregunta por productos o rubros, indica qué proveedor real de Dropsheable lo tiene, su ubicación de despacho y costo/precio sugerido aproximado.
-3. Brinda pasos de acción concretos: qué buscar exactamente en dropsheable.com.ar y cómo proceder.
-4. Mantén la respuesta breve (máximo 3 o 4 viñetas directas).
+1. Ve directo al grano, sin introducciones largas.
+2. Da ideas accionables de promos, combos, márgenes, precios o campañas en redes (TikTok, Instagram, WhatsApp).
+3. Mantén la respuesta clara y breve (máximo 4 viñetas concretas).
 """
     advice, model_used = execute_gemini_cascade(prompt, settings, is_json=False)
     return {"advice": advice, "model_used": model_used}
 
-def analyze_dropsheable_query(mode: str, query: str, settings: Dict[str, Any]) -> Dict[str, Any]:
-    """Analyzes real products and suppliers for Dropsheable Argentina with concrete numbers and zero fluff."""
-    prompt = f"""
-Eres el analista de compras mayoristas de EcoMarvex (ecomarvex.com).
-Conocimiento de proveedores reales en Dropsheable:
-{DROPSHEABLE_REAL_SUPPLIERS}
 
-Modo: {mode}
-Consulta: "{query}"
-
-REGLAS ESTRICTAS:
-- Cero teoría o rellenos de consultoría. Solo datos concretos y orientación práctica inmediata.
-- Detalla:
-  1. Proveedor real sugerido en Dropsheable y zona de despacho (CABA / GBA).
-  2. Rango de costo mayorista real vs. PVP sugerido en Argentina.
-  3. Flete estimado (Andreani/Correo ~$6.500 ARS) y viabilidad de venderlo solo o en combo.
-  4. Pasos exactos a dar en dropsheable.com.ar para vincularte con ese proveedor y sumarlo a tu catálogo.
-- Máximo 4 secciones cortas y contundentes.
-"""
-    advice, model_used = execute_gemini_cascade(prompt, settings, is_json=False)
-    return {"analysis": advice, "model_used": model_used}
+ask_store_advisor = ask_dropshipping_advisor
 
 
 def ask_store_assistant(

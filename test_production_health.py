@@ -7,6 +7,7 @@ Verifica que las webs públicas, APIs críticas, webhooks
 y conexiones del bot de WhatsApp respondan correctamente (HTTP 200).
 """
 
+import os
 import sys
 import time
 import json
@@ -82,8 +83,9 @@ def test_json_api(name, url, min_items=1):
         return False
 
 def test_whatsapp_bridge_remote():
+    key_path = os.environ.get("OCI_KEY_PATH", "/home/tomas2/.ssh/llave_oci")
     cmd = [
-        "ssh", "-i", "/home/ecomarvex/llave_oci", "-o", "StrictHostKeyChecking=no",
+        "ssh", "-i", key_path, "-o", "StrictHostKeyChecking=no",
         "ubuntu@129.80.73.248", "curl -s http://127.0.0.1:3001/status"
     ]
     try:

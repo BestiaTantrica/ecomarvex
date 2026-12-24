@@ -206,7 +206,7 @@ function renderOrdersTable() {
 
     // Acción sugerida y eliminación
     const mainActionBtn = isPaid
-      ? `<button class="btn-recuperar-sm" style="background:#0f172a; border-color:#334155; color:#38bdf8;" onclick="copyDispatchSheet(${ord.id})" title="Copiar ficha lista para despachar en proveedor o Dropsheable">
+      ? `<button class="btn-recuperar-sm" style="background:#0f172a; border-color:#334155; color:#38bdf8;" onclick="copyDispatchSheet(${ord.id})" title="Copiar ficha lista para despachar">
            <i class="fa-solid fa-copy"></i> Despacho
          </button>`
       : (phoneClean ? `
@@ -324,7 +324,7 @@ Total Abonado: $${ord.total.toLocaleString('es-AR')} (${(ord.payment_method || '
 
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(() => {
-      alert(`✅ ¡Ficha de despacho ${ord.order_code} copiada al portapapeles!\n\nLista para pegar en Dropsheable o WhatsApp del proveedor.`);
+      alert(`✅ ¡Ficha de despacho ${ord.order_code} copiada al portapapeles!\n\nLista para despachar o enviar por WhatsApp.`);
     }).catch(() => {
       prompt("Copiá la ficha de despacho:", text);
     });
@@ -606,12 +606,6 @@ async function loadSettings() {
     if (document.getElementById('cfgGeminiKeyBackup')) {
       document.getElementById('cfgGeminiKeyBackup').value = s.gemini_api_key_backup || '';
     }
-    if (document.getElementById('cfgDropsheableKey')) {
-      document.getElementById('cfgDropsheableKey').value = s.dropsheable_api_key || s.dropsheable_api_token || '';
-    }
-    if (document.getElementById('cfgDropsheableSecret')) {
-      document.getElementById('cfgDropsheableSecret').value = s.dropsheable_api_secret || '';
-    }
     if (document.getElementById('waAutoReplyToggle')) {
       document.getElementById('waAutoReplyToggle').checked = s.whatsapp_auto_reply !== '0';
     }
@@ -641,9 +635,6 @@ async function saveSettings() {
     shipping_policy_text: document.getElementById('cfgShippingPolicy').value,
     gemini_api_key: document.getElementById('cfgGeminiKey').value,
     gemini_api_key_backup: document.getElementById('cfgGeminiKeyBackup') ? document.getElementById('cfgGeminiKeyBackup').value : '',
-    dropsheable_api_key: document.getElementById('cfgDropsheableKey') ? document.getElementById('cfgDropsheableKey').value : '',
-    dropsheable_api_secret: document.getElementById('cfgDropsheableSecret') ? document.getElementById('cfgDropsheableSecret').value : '',
-    dropsheable_api_token: document.getElementById('cfgDropsheableKey') ? document.getElementById('cfgDropsheableKey').value : '',
     whatsapp_ignored_numbers: document.getElementById('cfgWaIgnoredNumbers') ? document.getElementById('cfgWaIgnoredNumbers').value : ''
   };
 
@@ -773,7 +764,7 @@ async function triggerAiWhatsAppReply() {
 async function triggerAiAdvisor() {
   const q = document.getElementById('aiAdvisorQuestion').value.trim();
   if (!q) {
-    alert("Por favor escribe tu consulta para el asesor de Dropshipping.");
+    alert("Por favor escribe tu consulta para el asesor.");
     return;
   }
 
@@ -820,326 +811,6 @@ function copyAssistantResult() {
   }).catch(() => {
     alert("Copia manualmente el texto.");
   });
-}
-
-// ANALIZADOR INTELIGENTE DROPSHEABLE
-let currentDropsheableAnalysisText = '';
-
-async function triggerDropsheableAnalysis() {
-  const query = document.getElementById('dropsheableQueryInput').value.trim();
-  const mode = document.querySelector('input[name="dropsheableMode"]:checked')?.value || 'producto';
-
-  if (!query) {
-    alert("Por favor ingresa un producto o proveedor para analizar.");
-    return;
-  }
-
-  const resultCard = document.getElementById('dropsheableResultCard');
-  const resultBody = document.getElementById('dropsheableResultBody');
-  resultCard.style.display = 'block';
-  resultBody.innerHTML = '<div style="text-align:center; padding:15px; color:#0284c7;"><i class="fa-solid fa-circle-notch fa-spin" style="font-size:1.8rem; margin-bottom:8px;"></i><p>Analizando catálogo de Dropsheable, fletes y márgenes...</p></div>';
-
-  try {
-    const res = await fetch('/api/admin/dropsheable/analyze', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode, query })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || 'Error en el análisis');
-
-    currentDropsheableAnalysisText = data.analysis;
-    resultBody.innerText = data.analysis;
-  } catch (err) {
-    resultBody.innerHTML = `<p style="color:red;"><i class="fa-solid fa-triangle-exclamation"></i> ${err.message}</p>`;
-  }
-}
-
-function copyDropsheableAnalysis() {
-  if (!currentDropsheableAnalysisText) return;
-  navigator.clipboard.writeText(currentDropsheableAnalysisText).then(() => {
-    alert("¡Análisis copiado al portapapeles!");
-  }).catch(() => {
-    alert("Copia manualmente el texto.");
-  });
-}
-
-// GUARDAR CREDENCIALES DROPSHEABLE
-async function saveDropsheableCredentials() {
-  const apiKey = document.getElementById('cfgDropsheableKey') ? document.getElementById('cfgDropsheableKey').value.trim() : '';
-  const apiSecret = document.getElementById('cfgDropsheableSecret') ? document.getElementById('cfgDropsheableSecret').value.trim() : '';
-
-  if (!apiKey || !apiSecret) {
-    alert("Por favor completa tanto la API Key como el API Secret de Dropsheable.");
-    return;
-  }
-
-  const payload = {
-    dropsheable_api_key: apiKey,
-    dropsheable_api_secret: apiSecret,
-    dropsheable_api_token: apiKey
-  };
-
-  try {
-    const res = await fetch('/api/admin/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (res.ok) {
-      const fb = document.getElementById('dropsheableSaveFeedback');
-      if (fb) {
-        fb.style.display = 'block';
-        setTimeout(() => fb.style.display = 'none', 6000);
-      }
-      const badge = document.getElementById('dropsheableStatusBadge');
-      if (badge) {
-        badge.style.background = '#dcfce7';
-        badge.style.color = '#15803d';
-        badge.innerHTML = '<i class="fa-solid fa-circle-check"></i> Credenciales Guardadas';
-      }
-      alert("✅ ¡Credenciales de Dropsheable guardadas y activadas con éxito!");
-      checkDropsheableLiveConnection();
-      loadDropsheableCatalog();
-    } else {
-      alert("Error al guardar credenciales en el servidor.");
-    }
-  } catch (err) {
-    alert("Error de conexión al guardar credenciales de Dropsheable.");
-  }
-}
-
-// ==========================================
-// DROPSHEABLE LIVE HUB & 1-CLICK IMPORT
-// ==========================================
-let currentDshCatalog = [];
-let dshSearchTimeout = null;
-
-async function checkDropsheableLiveConnection() {
-  const badge = document.getElementById('dshLiveConnectionBadge');
-  if (!badge) return;
-
-  badge.innerHTML = '<span class="dsh-pulse" style="background:#eab308;"></span><span>Verificando...</span>';
-
-  try {
-    const res = await fetch('/api/admin/dropsheable/status');
-    const data = await res.json();
-    if (data.connected) {
-      badge.innerHTML = '<span class="dsh-pulse"></span><span>API Conectada (v1)</span>';
-      badge.style.background = 'rgba(34, 197, 94, 0.25)';
-      badge.style.borderColor = 'rgba(34, 197, 94, 0.5)';
-      const sBadge = document.getElementById('dropsheableStatusBadge');
-      if (sBadge) {
-        sBadge.style.background = '#dcfce7';
-        sBadge.style.color = '#15803d';
-        sBadge.innerHTML = `<i class="fa-solid fa-circle-check"></i> Activa (MinSeller #${data.min_seller_id || 4754})`;
-      }
-    } else {
-      badge.innerHTML = '<span class="dsh-pulse" style="background:#ef4444; animation:none;"></span><span>Desconectada</span>';
-      badge.style.background = 'rgba(239, 68, 68, 0.25)';
-      badge.style.borderColor = 'rgba(239, 68, 68, 0.5)';
-    }
-  } catch (err) {
-    console.error("Error verificando Dropsheable:", err);
-    badge.innerHTML = '<span class="dsh-pulse" style="background:#ef4444; animation:none;"></span><span>Error Red</span>';
-  }
-}
-
-function debounceDshCatalogSearch() {
-  clearTimeout(dshSearchTimeout);
-  dshSearchTimeout = setTimeout(() => {
-    loadDropsheableCatalog();
-  }, 350);
-}
-
-async function loadDropsheableCatalog() {
-  const grid = document.getElementById('dshCatalogGrid');
-  const countBadge = document.getElementById('dshCatalogCountBadge');
-  if (!grid) return;
-
-  const search = document.getElementById('dshSearchInput')?.value.trim() || '';
-  const category = document.getElementById('dshCategoryFilter')?.value || '';
-  const supplierId = document.getElementById('dshSupplierFilter')?.value || '';
-
-  grid.innerHTML = `
-    <div style="grid-column: 1/-1; text-align:center; padding:40px; color:#64748b;">
-      <i class="fa-solid fa-circle-notch fa-spin" style="font-size:2rem; color:#0284c7; margin-bottom:12px;"></i>
-      <p>Cargando catálogo en tiempo real con la API de Dropsheable...</p>
-    </div>
-  `;
-
-  try {
-    const params = new URLSearchParams();
-    if (search) params.append('search', search);
-    if (category) params.append('category', category);
-    if (supplierId) params.append('supplier_id', supplierId);
-
-    const res = await fetch(`/api/admin/dropsheable/catalog?${params.toString()}`);
-    const data = await res.json();
-    currentDshCatalog = data.products || [];
-
-    if (countBadge) {
-      countBadge.innerText = `${currentDshCatalog.length} productos disponibles`;
-    }
-
-    if (currentDshCatalog.length === 0) {
-      if (search || category || supplierId) {
-        grid.innerHTML = `
-          <div style="grid-column: 1/-1; text-align:center; padding:40px; background:white; border-radius:12px; border:1px dashed #cbd5e1;">
-            <i class="fa-solid fa-box-open" style="font-size:2.5rem; color:#94a3b8; margin-bottom:10px;"></i>
-            <h4 style="color:#334155;">No se encontraron productos con esos filtros</h4>
-            <p style="color:#64748b; font-size:0.9rem;">Probá buscando con otro término o limpiando los filtros de categoría y proveedor.</p>
-          </div>
-        `;
-      } else {
-        grid.innerHTML = `
-          <div style="grid-column: 1/-1; text-align:center; padding:35px 20px; background:white; border-radius:12px; border:2px dashed #93c5fd;">
-            <i class="fa-solid fa-boxes-packing" style="font-size:2.8rem; color:#0284c7; margin-bottom:14px;"></i>
-            <h3 style="color:#0f172a; margin-bottom:8px;">Conexión API en Vivo: 0 productos en tu cuenta #4754</h3>
-            <p style="color:#64748b; font-size:0.95rem; max-width:620px; margin:0 auto 20px auto;">
-              Tu cuenta de Dropsheable está 100% conectada y autenticada. La API de Dropsheable solo muestra los productos que vincules a tu catálogo personal desde su plataforma.
-            </p>
-            <div style="text-align:left; max-width:580px; margin:0 auto 24px auto; background:#f8fafc; border-radius:10px; padding:18px; border:1px solid #e2e8f0; font-size:0.92rem; color:#334155; line-height:1.65;">
-              <strong style="color:#0284c7; font-size:1rem;"><i class="fa-solid fa-list-check"></i> Pasos para ver tus productos acá y en Mercado Libre:</strong><br>
-              1. Entrá a tu cuenta en <a href="https://dropsheable.com.ar/frontv2/" target="_blank" style="color:#0284c7; font-weight:700; text-decoration:underline;">dropsheable.com.ar</a>.<br>
-              2. Andá a <strong>Proveedores</strong> y tocá <em>"Vincularme" / "Solicitar Vinculación"</em> con los proveedores mayoristas de tu interés.<br>
-              3. En el catálogo del proveedor, tocá <strong>"Agregar a Mi Catálogo"</strong> en los artículos que quieras vender.<br>
-              4. Volvé acá y tocá el botón de abajo: ¡aparecerán al instante con fotos, precios reales y costos de fábrica!
-            </div>
-            <button class="btn-primary" onclick="loadDropsheableCatalog()" style="padding:10px 24px; font-weight:700;">
-              <i class="fa-solid fa-arrows-rotate"></i> Actualizar Catálogo en Vivo
-            </button>
-          </div>
-        `;
-      }
-      return;
-    }
-
-    // Get current local products to see if already imported
-    const localRes = await fetch('/api/admin/products');
-    const localProducts = await localRes.json();
-    const importedSkus = new Set(localProducts.map(p => p.supplier_sku).filter(Boolean));
-
-    grid.innerHTML = currentDshCatalog.map((prod, index) => {
-      const isImported = importedSkus.has(prod.sku);
-      const margin = (prod.suggested_price - prod.cost_price).toFixed(0);
-      const marginPct = ((margin / prod.suggested_price) * 100).toFixed(0);
-      const encodedProd = encodeURIComponent(JSON.stringify(prod));
-
-      return `
-        <div class="dsh-card">
-          <div class="dsh-card-img-wrap" style="${!prod.image_url ? 'background:#fff1f2;' : ''}">
-            ${prod.image_url ? `
-              <img src="${prod.image_url}" alt="${prod.title}" loading="lazy">
-              <span class="dsh-card-origin-tag"><i class="fa-solid fa-location-dot"></i> ${prod.shipping_origin}</span>
-              <span class="dsh-card-stock-tag"><i class="fa-solid fa-boxes-stacked"></i> ${prod.stock} u.</span>
-              <span style="position:absolute; bottom:6px; right:6px; background:#10b981; color:#fff; font-size:0.68rem; font-weight:700; padding:2px 6px; border-radius:4px; box-shadow:0 2px 4px rgba(0,0,0,0.15);"><i class="fa-solid fa-certificate"></i> Foto Real</span>
-            ` : `
-              <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; text-align:center; padding:12px; color:#e11d48;">
-                <i class="fa-solid fa-triangle-exclamation" style="font-size:1.8rem; margin-bottom:6px;"></i>
-                <strong style="font-size:0.82rem; color:#9f1239;">Sin Foto del Proveedor</strong>
-                <span style="font-size:0.72rem; color:#64748b; margin-top:2px;">El mayorista no subió imagen a Dropsheable</span>
-              </div>
-              <span class="dsh-card-origin-tag"><i class="fa-solid fa-location-dot"></i> ${prod.shipping_origin}</span>
-              <span class="dsh-card-stock-tag" style="background:#be123c;"><i class="fa-solid fa-boxes-stacked"></i> ${prod.stock} u.</span>
-            `}
-          </div>
-          <div class="dsh-card-body">
-            <span class="dsh-category-tag">${prod.category}</span>
-            <h4 class="dsh-title" title="${prod.title}">${prod.title}</h4>
-            <div class="dsh-supplier-info">
-              <i class="fa-solid fa-building" style="color:#0284c7;"></i>
-              <span>${prod.supplier_name}</span>
-              <span style="color:#cbd5e1;">•</span>
-              <span style="font-family:monospace; font-size:0.75rem; color:#64748b;">${prod.sku}</span>
-            </div>
-
-            <div class="dsh-pricing-box">
-              <div class="dsh-price-row">
-                <span style="color:#64748b;">Costo Mayorista:</span>
-                <strong style="color:#0f172a;">$${Number(prod.cost_price).toLocaleString('es-AR')}</strong>
-              </div>
-              <div class="dsh-price-row">
-                <span style="color:#64748b;">PVP Sugerido:</span>
-                <strong style="color:#0284c7; font-size:1.05rem;">$${Number(prod.suggested_price).toLocaleString('es-AR')}</strong>
-              </div>
-              <div class="dsh-price-row" style="margin-top:6px; padding-top:6px; border-top:1px dashed #e2e8f0;">
-                <span style="color:#166534; font-weight:600;">Tu Ganancia Neta:</span>
-                <span class="dsh-margin-badge">+$${Number(margin).toLocaleString('es-AR')} (${marginPct}%)</span>
-              </div>
-            </div>
-
-            <div style="margin-top:auto;">
-              ${isImported ? `
-                <button class="dsh-import-btn imported" disabled>
-                  <i class="fa-solid fa-circle-check"></i> Ya en tu Tienda
-                </button>
-              ` : `
-                <button class="dsh-import-btn" ${!prod.image_url ? 'style="background:#f59e0b;"' : ''} id="btnImport_${index}" onclick="importDropsheableProduct(this, '${encodedProd}')">
-                  ${!prod.image_url ? '<i class="fa-solid fa-triangle-exclamation"></i> Importar (Sin Foto Mayorista)' : '<i class="fa-solid fa-bolt"></i> Importar a mi Tienda (1 Clic)'}
-                </button>
-              `}
-            </div>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-  } catch (err) {
-    console.error("Error cargando catálogo Dropsheable:", err);
-    grid.innerHTML = `
-      <div style="grid-column: 1/-1; text-align:center; padding:30px; color:#ef4444;">
-        <i class="fa-solid fa-triangle-exclamation" style="font-size:2rem; margin-bottom:10px;"></i>
-        <p>No se pudo conectar con el catálogo de Dropsheable. Verificá tus credenciales.</p>
-      </div>
-    `;
-  }
-}
-
-async function importDropsheableProduct(btn, encodedProd) {
-  try {
-    const product = JSON.parse(decodeURIComponent(encodedProd));
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Importando...';
-
-    const res = await fetch('/api/admin/dropsheable/import', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ product: product })
-    });
-    const data = await res.json();
-
-    if (data.success) {
-      btn.className = 'dsh-import-btn imported';
-      btn.innerHTML = '<i class="fa-solid fa-circle-check"></i> ¡Importado a la Tienda!';
-      if (typeof loadProducts === 'function') loadProducts();
-      alert(`🎉 ¡"${product.title}" fue importado con éxito a tu tienda EcoMarvex!\n\nPrecio de venta: $${Number(data.sale_price).toLocaleString('es-AR')}\nTu ganancia estimada: $${Number(data.margin).toLocaleString('es-AR')}`);
-    } else {
-      btn.disabled = false;
-      btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Reintentar Importación';
-      alert(`Error al importar: ${data.error || 'No se pudo guardar el producto'}`);
-    }
-  } catch (err) {
-    console.error("Error al importar producto:", err);
-    btn.disabled = false;
-    btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Reintentar Importación';
-    alert("Ocurrió un error de conexión al importar el producto.");
-  }
-}
-
-async function syncDropsheableStock() {
-  try {
-    const res = await fetch('/api/admin/dropsheable/sync-stock', { method: 'POST' });
-    const data = await res.json();
-    if (data.success) {
-      alert(`✅ Sincronización exitosa con Dropsheable:\n\nProductos verificados: ${data.local_products_checked}\nProductos con stock actualizado: ${data.updated_count}`);
-      loadDropsheableCatalog();
-    } else {
-      alert(`Error al sincronizar stock: ${data.error}`);
-    }
-  } catch (e) {
-    alert("Error de conexión al sincronizar stock.");
-  }
 }
 
 

@@ -23,7 +23,7 @@ from database import (
 logger = logging.getLogger("main")
 logging.basicConfig(level=logging.INFO)
 
-app = FastAPI(title="Tienda Online Dropshipping", version="1.0.0")
+app = FastAPI(title="EcoMarvex Tienda Online", version="1.0.0")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -261,7 +261,7 @@ async def create_checkout(data: CheckoutRequest):
             "quantity": item.quantity,
             "line_total": line_total,
             "supplier_sku": prod["supplier_sku"],
-            "supplier_name": prod["supplier_name"] or "Dropsheable Mayorista",
+            "supplier_name": prod["supplier_name"] or "EcoMarvex",
             "shipping_origin": origin,
             "dispatch_time": prod["dispatch_time"] or "24-48 hs hábiles",
             "image_url": prod["image_url"]
@@ -1095,47 +1095,6 @@ async def admin_get_associate_payouts(associate_id: int):
     rows = [dict(r) for r in c.fetchall()]
     conn.close()
     return rows
-
-@app.post("/api/admin/dropsheable/analyze")
-async def admin_dropsheable_analyze(payload: dict):
-    mode = payload.get("mode", "producto").strip()
-    query = payload.get("query", "").strip()
-    if not query:
-        raise HTTPException(status_code=400, detail="Ingresa el producto o proveedor que deseas analizar.")
-        
-    settings = get_settings()
-    try:
-        from ai_service import analyze_dropsheable_query
-        return analyze_dropsheable_query(mode, query, settings)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-# ==========================================
-# GESTIÓN EN VIVO DROPSHEABLE API HUB
-# ==========================================
-@app.get("/api/admin/dropsheable/status")
-async def admin_dropsheable_status():
-    import dropsheable_service
-    return dropsheable_service.check_dropsheable_connection()
-
-@app.get("/api/admin/dropsheable/catalog")
-async def admin_dropsheable_catalog(search: Optional[str] = "", category: Optional[str] = "", supplier_id: Optional[int] = None):
-    import dropsheable_service
-    return dropsheable_service.get_dropsheable_catalog(search=search or "", category=category or "", supplier_id=supplier_id)
-
-@app.post("/api/admin/dropsheable/import")
-async def admin_dropsheable_import(payload: dict):
-    product = payload.get("product")
-    if not product:
-        raise HTTPException(status_code=400, detail="Faltan datos del producto a importar.")
-    custom_sale_price = payload.get("custom_sale_price")
-    import dropsheable_service
-    return dropsheable_service.import_product_to_store(product, custom_sale_price)
-
-@app.post("/api/admin/dropsheable/sync-stock")
-async def admin_dropsheable_sync_stock():
-    import dropsheable_service
-    return dropsheable_service.sync_stock_with_dropsheable()
 
 # ==========================================
 # GESTIÓN DE BOT WHATSAPP WEB (BAILEYS BRIDGE)

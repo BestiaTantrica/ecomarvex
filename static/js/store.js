@@ -47,7 +47,7 @@ function updateCartBadge() {
   }
 }
 
-function addToCart(id, title, price, image, origin = 'CABA / GBA', supplier = 'Dropsheable Mayorista') {
+function addToCart(id, title, price, image, origin = 'CABA / GBA', supplier = 'EcoMarvex') {
   const existing = cart.find(item => item.id === id);
   if (existing) {
     existing.quantity += 1;
@@ -825,7 +825,7 @@ function addModalProductToCart() {
       currentModalProduct.sale_price,
       currentModalProduct.image_url,
       currentModalProduct.shipping_origin || 'CABA / GBA',
-      currentModalProduct.supplier_name || 'Dropsheable Mayorista'
+      currentModalProduct.supplier_name || 'EcoMarvex'
     );
   }
   

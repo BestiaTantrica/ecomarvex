@@ -1,37 +1,70 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 # ==============================================================================
-# 🚀 DEPLOY TIENDA ONLINE A OCI-1 (129.80.73.248)
+# 🚀 DEPLOY SEGURO DE TIENDA ECOMARVEX A OCI-1 (129.80.73.248)
+# ==============================================================================
+# IMPORTANTE: OCI-1 comparte su Nginx con otros servicios productivos críticos:
+#   - tienda.service         (/                  -> 127.0.0.1:8000)
+#   - pulse-analytics        (/pulse/            -> 127.0.0.1:8090)
+#   - sellador-apa           (/sellador/         -> 127.0.0.1:8765)
+#   - apa-checkout           (/edicion-digital/  -> 127.0.0.1:8766)
+# Por seguridad, este script NO modifica /etc/nginx/sites-available/tienda ni
+# resetea el stock en vivo salvo que se pase explícitamente --seed-stock.
 # ==============================================================================
 
 OCI1_IP="129.80.73.248"
 OCI1_USER="ubuntu"
-LLAVE="/home/ecomarvex/llave_oci"
+LLAVE="${OCI_KEY_PATH:-/home/tomas2/.ssh/llave_oci}"
 LOCAL_DIR="/home/ecomarvex"
 REMOTE_DIR="/home/ubuntu/tienda_online"
+SEED_STOCK="${1:-}"
 
-echo "============================================================"
-echo "🚀 1. Sincronizando archivos hacia OCI-1 ($OCI1_IP)..."
-echo "============================================================"
+if [ ! -f "$LLAVE" ]; then
+    echo "❌ ERROR: No se encontró la llave SSH en $LLAVE"
+    exit 1
+fi
 
 chmod 600 "$LLAVE"
 
-rsync -avz --exclude 'venv' --exclude '__pycache__' --exclude 'data/*.db' --exclude '.git' \
-  --exclude 'proveedores' --exclude 'stock real' --exclude 'scratch' \
-  --exclude 'whatsapp_bridge/node_modules' --exclude 'whatsapp_bridge/auth_info' \
+echo "============================================================"
+echo "🚀 1. Sincronizando código de EcoMarvex hacia OCI-1 ($OCI1_IP)..."
+echo "============================================================"
+
+rsync -avz \
+  --exclude 'venv' \
+  --exclude '.venv' \
+  --exclude '__pycache__' \
+  --exclude '*.pyc' \
+  --exclude 'data/*.db' \
+  --exclude '*.db' \
+  --exclude '*.sqlite' \
+  --exclude '.env' \
+  --exclude '.git' \
+  --exclude 'llave_oci' \
+  --exclude '*.pem' \
+  --exclude '*.key' \
+  --exclude 'dropsheable*' \
+  --exclude 'proveedores' \
+  --exclude 'stock real' \
+  --exclude 'scratch' \
+  --exclude 'whatsapp_bridge/node_modules' \
+  --exclude 'whatsapp_bridge/auth_info' \
+  --exclude 'content_factory/output' \
+  --exclude 'content_factory/credentials' \
+  --exclude 'AGENTS.md' \
+  --exclude 'MENSAJE_WHATSAPP_COMPRADORES.txt' \
+  --exclude 'OPCIONES_COMPRADORES.md' \
+  --exclude 'STOCK_Y_PEDIDOS.md' \
   -e "ssh -i $LLAVE -o StrictHostKeyChecking=no" \
   "$LOCAL_DIR/" "${OCI1_USER}@${OCI1_IP}:${REMOTE_DIR}/"
 
 echo "============================================================"
-echo "⚙️ 2. Configurando entorno virtual y dependencias en OCI-1..."
+echo "⚙️ 2. Actualizando entorno y reiniciando tienda.service en OCI-1..."
 echo "============================================================"
 
-ssh -i "$LLAVE" -o StrictHostKeyChecking=no "${OCI1_USER}@${OCI1_IP}" << 'EOF'
-set -e
-
-chmod 755 /home/ubuntu
-chmod -R 755 /home/ubuntu/tienda_online/static
+ssh -i "$LLAVE" -o StrictHostKeyChecking=no "${OCI1_USER}@${OCI1_IP}" "SEED_STOCK='$SEED_STOCK' bash -s" << 'EOF'
+set -euo pipefail
 
 cd /home/ubuntu/tienda_online
 
@@ -40,128 +73,28 @@ if [ ! -d "venv" ]; then
     python3 -m venv venv
 fi
 
-echo "Instalando paquetes en venv..."
-./venv/bin/pip install --upgrade pip
-./venv/bin/pip install -r requirements.txt
+./venv/bin/pip install -q --upgrade pip
+./venv/bin/pip install -q -r requirements.txt
 
-# Inicializar BD y cargar stock real de 10 perfumes
+# Migraciones seguras de esquema SQLite (no borra datos existentes)
 ./venv/bin/python database.py
-./venv/bin/python populate_real_stock.py
 
-# Dependencias de WhatsApp Bot Bridge
-if [ -d "whatsapp_bridge" ]; then
-    cd whatsapp_bridge
-    if [ ! -d "node_modules" ]; then
-        echo "Instalando dependencias de WhatsApp Bot..."
-        npm install --production
-    fi
-    cd ..
+if [ "${SEED_STOCK:-}" = "--seed-stock" ]; then
+    echo "📦 Ejecutando carga/actualización explícita de catálogo (--seed-stock)..."
+    ./venv/bin/python populate_real_stock.py
 fi
 
-# 3. Configurar Servicio Systemd para la Tienda
-sudo tee /etc/systemd/system/tienda.service > /dev/null << 'SERVICE'
-[Unit]
-Description=Servicio Web Tienda Online E-commerce
-After=network.target
-
-[Service]
-User=ubuntu
-WorkingDirectory=/home/ubuntu/tienda_online
-ExecStart=/home/ubuntu/tienda_online/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --workers 2
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-SERVICE
-
-# 3.1 WhatsApp Bot Bridge DESACTIVADO (para evitar respuestas a contactos personales de WhatsApp)
-# La asistencia inteligente ahora funciona en la web (Chatbot Asesor Virtual) derivando a WhatsApp.
+# Mantener WhatsApp Bridge desactivado para no responder contactos personales
 sudo systemctl stop whatsapp-bot 2>/dev/null || true
 sudo systemctl disable whatsapp-bot 2>/dev/null || true
 
-sudo systemctl daemon-reload
-sudo systemctl enable --now tienda
+# Reiniciar únicamente tienda.service (sin tocar Nginx ni otros servicios)
 sudo systemctl restart tienda
 
-# 4. Configurar Nginx Reverse Proxy (con soporte SSL LetsEncrypt si existe)
-if sudo test -d "/etc/letsencrypt/live/ecomarvex.com"; then
-sudo tee /etc/nginx/sites-available/tienda > /dev/null << 'NGINX'
-server {
-    listen 80 default_server;
-    listen [::]:80 default_server;
-    server_name ecomarvex.com www.ecomarvex.com _;
-
-    return 301 https://$host$request_uri;
-}
-
-server {
-    listen 443 ssl http2 default_server;
-    listen [::]:443 ssl http2 default_server;
-    server_name ecomarvex.com www.ecomarvex.com;
-
-    ssl_certificate /etc/letsencrypt/live/ecomarvex.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/ecomarvex.com/privkey.pem;
-    include /etc/letsencrypt/options-ssl-nginx.conf;
-    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
-
-    client_max_body_size 20M;
-
-    location /static/ {
-        alias /home/ubuntu/tienda_online/static/;
-        expires 7d;
-        add_header Cache-Control "public, max-age=604800";
-        access_log off;
-    }
-
-    location / {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-NGINX
-else
-sudo tee /etc/nginx/sites-available/tienda > /dev/null << 'NGINX'
-server {
-    listen 80 default_server;
-    listen [::]:80 default_server;
-    server_name _;
-
-    client_max_body_size 20M;
-
-    location /static/ {
-        alias /home/ubuntu/tienda_online/static/;
-        expires 7d;
-        add_header Cache-Control "public, max-age=604800";
-        access_log off;
-    }
-
-    location / {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-NGINX
-fi
-
-sudo rm -f /etc/nginx/sites-enabled/default
-sudo ln -sf /etc/nginx/sites-available/tienda /etc/nginx/sites-enabled/tienda
+# Validación de sintaxis Nginx (solo lectura) y estado de todos los servicios
 sudo nginx -t
-sudo systemctl reload nginx
-
-echo "✅ Verificando estado del servicio:"
-sudo systemctl is-active tienda
-sudo systemctl is-active nginx
+echo "✅ Estado de servicios en OCI-1:"
+for svc in tienda pulse-analytics sellador-apa apa-checkout nginx; do
+    printf "  - %-18s %s\n" "$svc:" "$(sudo systemctl is-active "$svc")"
+done
 EOF
-
-echo "============================================================"
-echo "🎉 ¡DESPLIEGUE EXITOSO EN OCI-1!"
-echo "🌐 Tienda disponible en: http://$OCI1_IP"
-echo "🛠️ Panel Administrador: http://$OCI1_IP/admin (PIN configurado en tu panel: 2011)"
-echo "============================================================"
